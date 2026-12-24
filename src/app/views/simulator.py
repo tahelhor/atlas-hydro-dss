@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import re
+
 import plotly.graph_objects as go
 import polars as pl
 import streamlit as st
 
 from src.app.i18n import lang
 from src.app.ui import (
-    AQUA, BLUE, CRITICAL, GOOD, GRID, MUTED, ORANGE, SERIOUS, SURFACE, TEXT, TEXT_2,
-    base_layout, callout, esc, kpi, section, show,
+    AQUA, BLUE, CRITICAL, GOOD, GRID, HOURS_SCALE, MUTED, ORANGE, SERIOUS, SURFACE, TEXT, TEXT_2,
+    base_layout, callout, esc, kpi, rgba, section, show,
 )
 from src.models.regional_planner import (
     PlannerResult, PlannerScenario, SolutionLevers, YearInputs, build_year_inputs, solve,
@@ -35,9 +37,9 @@ L = {
     "year": ("Climate year to replay (hydrological year ending in August)",
              "Année climatique rejouée (année hydrologique finissant en août)"),
     "fill": ("Dam levels on 1 September (% of capacity)", "Remplissage des barrages au 1er septembre (%)"),
-    "levers": ("🛠️ Your solutions", "🛠️ Vos solutions"),
-    "reset": ("↺ Reset all solutions", "↺ Réinitialiser les solutions"),
-    "package": ("✨ Try a full package", "✨ Essayer un plan complet"),
+    "levers": ("Your solutions", "Vos solutions"),
+    "reset": ("Reset all solutions", "Réinitialiser les solutions"),
+    "package": ("Try a full package", "Essayer un plan complet"),
     "bau": ("business as usual", "statu quo"),
     "with": ("with your solutions", "avec vos solutions"),
     "k_hours": ("Running water · avg hours/day", "Eau au robinet · h/jour en moyenne"),
@@ -59,13 +61,13 @@ L = {
                 "Remplissage des barrages (%) - plein : {w} · pointillé : {b}"),
     "year_facts": ("Year {y}: rain {r:.0f} mm ({ra:+.0f}% vs normal) · river inflow {q:,.0f} Mm³ · {note}",
                    "Année {y} : pluie {r:.0f} mm ({ra:+.0f} % vs normale) · apports {q:,.0f} Mm³ · {note}"),
-    "how": ("ℹ️ How the model works & its assumptions", "ℹ️ Fonctionnement du modèle & hypothèses"),
-    "no_change": ("👈 Switch on solutions to compare with business as usual - or try the full package.",
-                  "👈 Activez des solutions pour comparer au statu quo - ou essayez le plan complet."),
+    "how": ("How the model works & its assumptions", "Fonctionnement du modèle & hypothèses"),
+    "no_change": ("Switch on solutions to compare with business as usual - or try the full package.",
+                  "Activez des solutions pour comparer au statu quo - ou essayez le plan complet."),
     "story_title": ("From drought pressure to household impact", "Du stress hydrique à l'impact sur les ménages"),
-    "story_pressure": ("01 · THE SITUATION", "01 · LA SITUATION"),
-    "story_response": ("02 · YOUR RESPONSE", "02 · VOTRE RÉPONSE"),
-    "story_impact": ("03 · WHAT CHANGES", "03 · CE QUI CHANGE"),
+    "story_pressure": ("The situation", "La situation"),
+    "story_response": ("Your response", "Votre réponse"),
+    "story_impact": ("What changes", "Ce qui change"),
     "story_rain": ("Rainfall vs normal", "Pluie vs normale"),
     "story_inflow": ("River inflow vs normal", "Apports vs normale"),
     "story_storage": ("Dams at year start", "Barrages au début de l'année"),
@@ -76,15 +78,15 @@ L = {
     "story_severe": ("Residents facing severe rationing", "Habitants en rationnement sévère"),
     "story_bau_label": ("Without solutions", "Sans solutions"),
     "story_solution_label": ("With your solutions", "Avec vos solutions"),
-    "map_title": ("🎬 The basin story · 3D", "🎬 L'histoire du bassin · 3D"),
-    "map_intro": ("A guided story in 7 chapters - press ▶ or use ‹ › and the dots. Move any slider above: the scene "
-                  "animates to the new plan without reloading. Drag to orbit, click a province for its numbers.",
+    "map_title": ("The basin story in 3D", "L'histoire du bassin en 3D"),
+    "map_intro": ("Seven chapters on the real relief of the Atlas. Press play or pick a chapter; move any slider above "
+                  "and the scene follows your plan. Drag to orbit, click a province for its numbers.",
                   "Une histoire guidée en 7 chapitres - appuyez sur ▶ ou utilisez ‹ › et les points. Bougez un curseur "
                   "ci-dessus : la scène s'anime vers le nouveau plan sans rechargement. Glissez pour tourner, cliquez "
                   "une province pour ses chiffres."),
-    "map_note": ("Dams and capitals use mapped coordinates. Colour and height show annual tap service; flow paths and intervention footprints are schematic.",
-                 "Barrages et chefs-lieux aux coordonnées cartographiées. Couleur et relief montrent le service annuel ; trajets et emprises sont schématiques."),
-    "unmet": ("⚠ Unmet", "⚠ Non couvert"),
+    "map_note": ("Relief, rivers and lakes are real (heights exaggerated). Colour shows tap service; delivery routes and project sites are schematic.",
+                 "Relief, rivières et lacs sont réels (hauteurs exagérées). La couleur montre le service au robinet ; trajets et sites de projets sont schématiques."),
+    "unmet": ("Unmet", "Non couvert"),
 }
 SOURCE_NAMES = {
     "HANSALI": ("Ahmed El Hansali dam", "Barrage Ahmed El Hansali"),
@@ -107,6 +109,9 @@ FULL_PACKAGE = dict(leak_reduction_pts=12, storage_autonomy_h=24, backup_source_
                     drip_conversion_pct=60, reuse_mm3=16, groundwater_cap_pct=50, desal_mm3=150)
 
 
+EMOJI = re.compile("[\U0001F000-\U0001FFFF\u2600-\u27BF\uFE0F]+ ?")  # icons used by other outputs
+
+
 def _l(key: str, **fmt) -> str:
     en, fr = L[key]
     s = fr if lang() == "fr" else en
@@ -114,7 +119,7 @@ def _l(key: str, **fmt) -> str:
 
 
 def _bi(pair: tuple[str, str]) -> str:
-    return pair[1] if lang() == "fr" else pair[0]
+    return EMOJI.sub("", pair[1] if lang() == "fr" else pair[0])
 
 
 @st.cache_data(show_spinner=False, max_entries=64)
@@ -193,7 +198,7 @@ def render(discharge: pl.DataFrame, climate: pl.DataFrame, years_available: list
                     continue
                 st.session_state.setdefault(f"lv_{name}", spec["default"])
                 values[name] = st.slider(
-                    f"{spec['icon']} {_bi(spec['title'])}", spec["min"], spec["max"],
+                    _bi(spec["title"]), spec["min"], spec["max"],
                     step=spec["step"], key=f"lv_{name}", help=_bi(spec["help"]),
                 )
     levers = SolutionLevers(**{k: float(v) for k, v in values.items()})
@@ -219,6 +224,11 @@ def _results(inp: YearInputs, base: PlannerResult, sol: PlannerResult, levers: S
     note_txt = _bi(PRESETS[note]["note"]) if note in PRESETS and PRESETS[note]["year"] == inp.year else ""
     st.markdown(f'<p class="note">{_l("year_facts", y=inp.year, r=inp.annual_rain_mm, ra=s["rain_anomaly_pct"], q=s["inflow_total"], note=note_txt)}</p>',
                 unsafe_allow_html=True)
+    st.markdown(f"#### {_l('map_title')}")
+    st.caption(_l("map_intro"))
+    render_basin_story(base, sol, levers, inp, singles)
+    st.caption(_l("map_note"))
+
     _story(base, sol, levers)
     k = st.columns(3)
     kpi(k[0], _l("k_hours"), f"{s['avg_hours_per_day']:.1f} h",
@@ -241,11 +251,6 @@ def _results(inp: YearInputs, base: PlannerResult, sol: PlannerResult, levers: S
         callout(_l("no_change"), accent=MUTED)
     else:
         callout(_narrative(base, sol), accent=GOOD if s["avg_hours_per_day"] >= b["avg_hours_per_day"] else SERIOUS)
-
-    st.markdown(f"#### {_l('map_title')}")
-    st.caption(_l("map_intro"))
-    render_basin_story(base, sol, levers, inp, singles)
-    st.caption(_l("map_note"))
 
     _hours_dumbbell(base, sol)
     _breakdowns(base, sol)
@@ -271,10 +276,10 @@ def _story(base: PlannerResult, sol: PlannerResult, levers: SolutionLevers) -> N
         width = min(max(value, 0.0), 100.0)
         return (
             f'<div style="margin:10px 0 12px">'
-            f'<div style="display:flex;justify-content:space-between;gap:8px;color:{TEXT_2};font-size:0.78rem">'
+            f'<div style="display:flex;justify-content:space-between;gap:8px;color:{TEXT_2};font-size:0.9rem">'
             f'<span>{esc(label)}</span><b style="color:{TEXT}">{display_value or f"{value:.0f}%"}</b></div>'
             f'<div role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{width:.0f}" '
-            f'style="height:7px;background:{GRID};border-radius:4px;overflow:hidden;margin-top:5px">'
+            f'style="height:6px;background:{GRID};border-radius:3px;overflow:hidden;margin-top:5px">'
             f'<div style="height:100%;width:{width:.1f}%;background:{color};border-radius:4px"></div></div>'
             f'</div>'
         )
@@ -285,8 +290,8 @@ def _story(base: PlannerResult, sol: PlannerResult, levers: SolutionLevers) -> N
         if value != spec["default"]:
             active.append(
                 f'<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;'
-                f'border-bottom:1px solid {GRID};font-size:0.78rem">'
-                f'<span style="color:{TEXT_2}">{spec["icon"]} {esc(_bi(spec["title"]))}</span>'
+                f'border-bottom:1px solid {GRID};font-size:0.9rem">'
+                f'<span style="color:{TEXT_2}">{esc(_bi(spec["title"]))}</span>'
                 f'<b style="color:{TEXT};white-space:nowrap">{spec["fmt"] % value}</b></div>'
             )
 
@@ -297,25 +302,25 @@ def _story(base: PlannerResult, sol: PlannerResult, levers: SolutionLevers) -> N
     people_base = base.summary["people_severe"] / 1000
     people_sol = sol.summary["people_severe"] / 1000
     impact_html = (
-        f'<div style="margin:10px 0 5px;color:{TEXT_2};font-size:0.78rem">{_l("story_service")}</div>'
+        f'<div style="margin:10px 0 5px;color:{TEXT_2};font-size:0.9rem">{_l("story_service")}</div>'
         f'{meter(_l("story_bau_label"), 100 * hours_base / 24, SERIOUS, f"{hours_base:.1f} {_l('story_hours_suffix')}")}'
         f'{meter(_l("story_solution_label"), 100 * hours_sol / 24, AQUA, f"{hours_sol:.1f} {_l('story_hours_suffix')}")}'
-        f'<div style="margin-top:12px;color:{TEXT_2};font-size:0.78rem">{_l("story_severe")}</div>'
+        f'<div style="margin-top:12px;color:{TEXT_2};font-size:0.9rem">{_l("story_severe")}</div>'
         f'<div style="margin-top:3px;color:{TEXT};font-size:1.05rem;font-weight:700">'
         f'{people_base:,.0f}k <span style="color:{MUTED};font-size:0.85rem">→</span> {people_sol:,.0f}k</div>'
     )
-    st.markdown(f'<h3 style="font-size:1.05rem;margin:0 0 10px;color:{TEXT}">{_l("story_title")}</h3>',
+    st.markdown(f'<h4>{_l("story_title")}</h4>',
                 unsafe_allow_html=True)
     columns = st.columns([1, 1, 1.1], gap="large")
     stages = (
-        (columns[0], "story_pressure", ORANGE, pressure_html),
-        (columns[1], "story_response", BLUE, response_html),
-        (columns[2], "story_impact", AQUA, impact_html),
+        (columns[0], "story_pressure", pressure_html),
+        (columns[1], "story_response", response_html),
+        (columns[2], "story_impact", impact_html),
     )
-    for column, label, color, body in stages:
+    for column, label, body in stages:
         column.markdown(
-            f'<div style="border-top:2px solid {color};padding-top:9px">'
-            f'<div style="font-size:0.72rem;font-weight:700;color:{TEXT_2};margin-bottom:8px">{_l(label)}</div>'
+            f'<div style="border-top:1px solid {TEXT};padding-top:9px">'
+            f'<div style="font-size:1.02rem;font-weight:600;color:{TEXT};margin-bottom:8px">{_l(label)}</div>'
             f'{body}</div>',
             unsafe_allow_html=True,
         )
@@ -406,10 +411,10 @@ def _calendar(sol: PlannerResult, levers: SolutionLevers) -> None:
     fig = go.Figure(go.Heatmap(
         x=[_bi(m) for m in MONTH_LABELS], y=[names[d] for d in order], z=z, zmin=12, zmax=24, xgap=2, ygap=2,
         # same diverging encoding as the 3D story: red (few hours) -> grey (20.5 h) -> blue (24 h)
-        colorscale=[[0, CRITICAL], [0.417, "#e66767"], [0.708, "#8d8a84"], [0.875, "#6da7ec"], [1, "#2a78d6"]],
+        colorscale=HOURS_SCALE,
         colorbar=dict(title=dict(text="h", font=dict(color=TEXT_2)), tickfont=dict(color=TEXT_2), thickness=10),
         hovertemplate="%{y} · %{x}: %{z:.1f} h<extra></extra>",
-        text=[[f"{v:.0f}" for v in row] for row in z], texttemplate="%{text}", textfont=dict(color=TEXT, size=11),
+        text=[[f"{v:.0f}" for v in row] for row in z], texttemplate="%{text}", textfont=dict(size=12),
     ))
     base_layout(fig, 270, title=_l("calendar", w=_l("bau") if levers.is_baseline else _l("with")))
     show(fig)
@@ -439,7 +444,7 @@ def _sankey(res: PlannerResult, levers: SolutionLevers) -> None:
         if n == _l("unmet"):
             return CRITICAL
         if n in uses:
-            return "#6c6b65"
+            return MUTED
         low = n.lower()
         if "aquifer" in low or "nappe" in low:
             return AQUA
@@ -454,7 +459,7 @@ def _sankey(res: PlannerResult, levers: SolutionLevers) -> None:
                   hovertemplate="%{label}: %{value:,.0f} Mm³<extra></extra>"),
         link=dict(source=[nodes.index(a) for a, _ in flows], target=[nodes.index(b) for _, b in flows],
                   value=list(flows.values()),
-                  color=["rgba(208,59,59,0.35)" if a == _l("unmet") else "rgba(160,160,150,0.22)" for a, _ in flows],
+                  color=[rgba(CRITICAL, 0.35) if a == _l("unmet") else rgba(MUTED, 0.2) for a, _ in flows],
                   hovertemplate="%{source.label} → %{target.label}: %{value:,.0f} Mm³<extra></extra>"),
         textfont=dict(color=TEXT, size=12),
     ))

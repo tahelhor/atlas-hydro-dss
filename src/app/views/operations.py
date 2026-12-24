@@ -9,12 +9,13 @@ import streamlit as st
 
 from src.app.i18n import t
 from src.app.ui import (
-    CRITICAL, GRID, MUTED, SEQ_BLUE, SURFACE, TEXT, TEXT_2, USE_COLORS, base_layout, show,
+    BLUE, CRITICAL, GRID, MAP_STYLE, MUTED, SEQ_BLUE, SURFACE, TEXT, TEXT_2, USE_COLORS, base_layout, rgba, show,
 )
 from src.config import (
     DEMANDS, NODES_BY_ID, OPERATING_ASSUMPTIONS, PRIORITY_WEIGHTS, RESERVOIR_IDS, RESERVOIRS,
 )
 from src.models.water_optimizer import USES, OptimizationResult, ScenarioParams
+from src.region.relief import lake_sites, relief
 
 SHORT_NAME = {
     "KHENIFRA_HEADWATERS": "Khénifra",
@@ -22,6 +23,30 @@ SHORT_NAME = {
     "DAM_BIN_EL_OUIDANE": "Bin El Ouidane",
     "DAM_AL_MASSIRA": "Al Massira",
 }
+
+
+def controls() -> ScenarioParams:
+    """Scenario sliders of the 30-day model. Rendered before the solve; they also drive the page header."""
+    st.markdown(f"#### {t('sb_title')}")
+    st.markdown(f'<p class="note">{t("sb_caption")}</p>', unsafe_allow_html=True)
+    fc_keys = {"p25": t("fc_p25"), "mean": t("fc_mean"), "p75": t("fc_p75")}
+    c = st.columns(4, gap="large")
+    forecast = c[0].radio(t("sb_forecast"), list(fc_keys), index=1, format_func=fc_keys.get)
+    shock = c[1].slider(t("sb_shock"), -50, 50, 0, 5, help=t("sb_shock_help"))
+    irr_cap = c[2].slider(t("sb_irr"), 50, 120, 100, 5, help=t("sb_irr_help"))
+    buffer_pct = c[3].slider(t("sb_buffer"), 10, 40, 20, 1)
+    with st.expander(t("sb_advanced")):
+        a = st.columns(2, gap="large")
+        init_pct = a[0].slider(t("sb_init"), 25, 150, 100, 5, help=t("sb_init_help"))
+        buffer_mode = a[1].radio(t("sb_buffer_mode"), ["soft", "hard"], format_func=lambda m: t(f"buffer_{m}"))
+    return ScenarioParams(
+        inflow_forecast=forecast,  # type: ignore[arg-type]
+        inflow_shock_pct=float(shock),
+        irrigation_cap_pct=float(irr_cap),
+        safety_buffer_pct=float(buffer_pct),
+        initial_storage_pct=float(init_pct),
+        buffer_mode=buffer_mode,  # type: ignore[arg-type]
+    )
 
 
 def render(result: OptimizationResult, params: ScenarioParams, hydro: pl.DataFrame) -> None:
@@ -35,17 +60,14 @@ def render(result: OptimizationResult, params: ScenarioParams, hydro: pl.DataFra
     q_today = dict(hydro.filter(pl.col("date") == fc_dates.min())
                    .select("node_id", "river_discharge_m3s").iter_rows())
     res_nodes = list(RESERVOIRS)
+    site = lake_sites()  # the mapped lakes: more exact than the model's dam coordinates
 
     c_map, c_side = st.columns([1, 1], gap="large")
     with c_map:
         fig = go.Figure()
-        for a, b in [("KHENIFRA_HEADWATERS", "DAM_AHMED_EL_HANSALI"),
-                     ("DAM_AHMED_EL_HANSALI", "DAM_AL_MASSIRA"),
-                     ("DAM_BIN_EL_OUIDANE", "DAM_AL_MASSIRA")]:
-            na, nb = NODES_BY_ID[a], NODES_BY_ID[b]
-            fig.add_trace(go.Scattermap(lat=[na.lat, nb.lat], lon=[na.lon, nb.lon], mode="lines",
-                                        line=dict(width=2, color="#4b5a6b"), hoverinfo="skip",
-                                        showlegend=False))
+        for course in relief()["rivers"].values():
+            fig.add_trace(go.Scattermap(lat=[p[1] for p in course], lon=[p[0] for p in course], mode="lines",
+                                        line=dict(width=2.5, color=BLUE), hoverinfo="skip", showlegend=False))
         gauge = NODES_BY_ID["KHENIFRA_HEADWATERS"]
         fig.add_trace(go.Scattermap(
             lat=[gauge.lat], lon=[gauge.lon], mode="markers+text",
@@ -55,7 +77,7 @@ def render(result: OptimizationResult, params: ScenarioParams, hydro: pl.DataFra
                           "<extra></extra>",
         ))
         fig.add_trace(go.Scattermap(
-            lat=[n.lat for n in res_nodes], lon=[n.lon for n in res_nodes], mode="markers+text",
+            lat=[site[n.node_id][1] for n in res_nodes], lon=[site[n.node_id][0] for n in res_nodes], mode="markers+text",
             text=[SHORT_NAME[n.node_id] for n in res_nodes], textposition="bottom center",
             textfont=dict(color=TEXT, size=12),
             marker=dict(
@@ -73,7 +95,7 @@ def render(result: OptimizationResult, params: ScenarioParams, hydro: pl.DataFra
             showlegend=False,
         ))
         fig.update_layout(
-            map=dict(style="carto-darkmatter", center=dict(lat=32.5, lon=-6.65), zoom=7.0),
+            map=dict(style=MAP_STYLE, center=dict(lat=32.5, lon=-6.65), zoom=7.0),
             height=520, margin=dict(l=0, r=0, t=0, b=0), paper_bgcolor="rgba(0,0,0,0)",
             hoverlabel=dict(bgcolor=SURFACE, bordercolor=GRID, font=dict(color=TEXT)),
         )
@@ -133,9 +155,9 @@ def render(result: OptimizationResult, params: ScenarioParams, hydro: pl.DataFra
         ))
     fig.add_trace(go.Bar(
         x=dates, y=agg["unmet_deficit_mm3"].to_list(), name=t("use_deficit"),
-        marker=dict(color="rgba(208,59,59,0.25)", line=dict(color=CRITICAL, width=1),
+        marker=dict(color=rgba(CRITICAL, 0.2), line=dict(color=CRITICAL, width=1),
                     pattern=dict(shape="/", fgcolor=CRITICAL, size=6, solidity=0.35)),
-        hovertemplate="%{y:.3f} Mm³<extra>⚠ " + t("use_deficit") + "</extra>",
+        hovertemplate="%{y:.3f} Mm³<extra>" + t("use_deficit") + "</extra>",
     ))
     base_layout(fig, 400, title=t("ops_alloc_title"), barmode="stack", bargap=0.18,
                 hovermode="x unified", legend_traceorder="normal")
@@ -149,13 +171,13 @@ def render(result: OptimizationResult, params: ScenarioParams, hydro: pl.DataFra
         y = [d["storage_start_mm3"][0]] + d["storage_mm3"].to_list()
         buf = d["buffer_mm3"][0]
         tr = go.Figure()
-        tr.add_hrect(y0=0, y1=buf, fillcolor="rgba(208,59,59,0.10)", line_width=0)
+        tr.add_hrect(y0=0, y1=buf, fillcolor=rgba(CRITICAL, 0.08), line_width=0)
         tr.add_hline(y=buf, line=dict(color=CRITICAL, width=1),
                      annotation_text=f"{t('buffer')} {params.safety_buffer_pct:.0f}%",
                      annotation_font=dict(color=TEXT_2, size=10),
                      annotation_position="bottom right")
-        tr.add_trace(go.Scatter(x=x, y=y, mode="lines", line=dict(width=2, color=TEXT),
-                                fill="tozeroy", fillcolor="rgba(57,135,229,0.15)",
+        tr.add_trace(go.Scatter(x=x, y=y, mode="lines", line=dict(width=2, color=BLUE),
+                                fill="tozeroy", fillcolor=rgba(BLUE, 0.15),
                                 hovertemplate="%{y:,.1f} Mm³<extra></extra>", showlegend=False))
         base_layout(tr, 260, title=f"{SHORT_NAME[r]} · {node.capacity_mm3:,.0f} Mm³ {t('cap')}",
                     hovermode="x unified")

@@ -37,6 +37,7 @@ def test_renders_without_exceptions(app):
     html = _html(app)
     for label in ("Basin storage now", "30-day expected inflow", "Mean FAO ET0", "Optimisation status"):
         assert label in html
+    assert html.count("<svg") >= 2 and "Al Massira" in html  # the river profile, wide and narrow
 
 
 def test_crisis_tab_tells_the_story(app):
@@ -47,8 +48,8 @@ def test_crisis_tab_tells_the_story(app):
         assert marker in html, marker
 
 
-def test_sidebar_sliders_keep_spec_ranges(app):
-    sliders = {s.label: s for s in app.sidebar.slider}
+def test_operations_sliders_keep_spec_ranges(app):
+    sliders = {s.label: s for s in app.slider}
     assert (sliders["Climate inflow shock (%)"].min, sliders["Climate inflow shock (%)"].max) == (-50, 50)
     irr = sliders["Agricultural irrigation demand cap (%)"]
     assert (irr.min, irr.max) == (50, 120)
@@ -61,14 +62,14 @@ def test_drought_scenario_resolves_and_warns(app):
     sliders["Climate inflow shock (%)"].set_value(-50)
     sliders["Minimum reservoir safety buffer (% of capacity)"].set_value(40)
     sliders["Starting storage (% of ABHOER seed)"].set_value(30)
-    app.sidebar.radio[0].set_value("p25")
+    next(r for r in app.radio if r.label == "GloFAS ensemble forecast").set_value("p25")
     app.run()
     _no_exceptions(app)
     assert "Deficit Warning" in _html(app)
 
 
 def test_french_language(app):
-    app.sidebar.segmented_control[0].set_value("fr")
+    next(c for c in app.segmented_control if c.key == "lang").set_value("fr")
     app.run()
     _no_exceptions(app)
     html = _html(app)
@@ -77,9 +78,9 @@ def test_french_language(app):
     assert "Vos solutions" in html
     assert "Eau sécurisée" in html
     assert "Délai de mise en œuvre" in html
-    for marker in ("01 · LA SITUATION", "02 · VOTRE RÉPONSE", "03 · CE QUI CHANGE"):
+    for marker in ("La situation", "Votre réponse", "Ce qui change"):
         assert marker in html, marker
-    assert "L'histoire du bassin · 3D" in html
+    assert "L'histoire du bassin en 3D" in html
 
 
 def test_simulator_full_package_improves_service(app):
@@ -89,9 +90,9 @@ def test_simulator_full_package_improves_service(app):
     _no_exceptions(app)
     html = _html(app)
     assert "With your solutions, taps run" in html
-    assert "The basin story · 3D" in html
-    for marker in ("From drought pressure to household impact", "01 · THE SITUATION",
-                   "02 · YOUR RESPONSE", "03 · WHAT CHANGES", "h/day"):
+    assert "The basin story in 3D" in html
+    for marker in ("From drought pressure to household impact", "The situation",
+                   "Your response", "What changes", "h/day"):
         assert marker in html, marker
     # month & focus now live inside the 3D story (client-side, no Python rerun): there must be
     # no Streamlit widgets for them, otherwise every scrub would rerun the simulator

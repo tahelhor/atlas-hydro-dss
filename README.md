@@ -8,7 +8,7 @@ It takes live satellite and reanalysis data, checks every record, and runs two o
 ![Streamlit](https://img.shields.io/badge/Streamlit-1.66-FF4B4B?logo=streamlit&logoColor=white)
 ![PuLP / HiGHS](https://img.shields.io/badge/optimisation-PuLP%20%2B%20HiGHS-2a78d6)
 ![DuckDB](https://img.shields.io/badge/warehouse-DuckDB-FFF000?logo=duckdb&logoColor=black)
-![Tests](https://img.shields.io/badge/tests-205%20passing-0ca30c)
+![Tests](https://img.shields.io/badge/tests-223%20passing-0ca30c)
 ![Data](https://img.shields.io/badge/data-Copernicus%20%C2%B7%20ECMWF%20%C2%B7%20HCP-6da7ec)
 ![License](https://img.shields.io/badge/license-MIT-8d8a84)
 
@@ -50,7 +50,7 @@ The rains of winter 2025-26 refilled the dams, **yet multi-day cuts still happen
 
 | | |
 |---|---|
-| ![Crisis overview](docs/screenshots/01_crisis_overview.png) **Water crisis:** live KPIs, provincial stress map, profiles | ![Citizen problems](docs/screenshots/02_citizen_problems.png) **What citizens face:** sourced problem cards |
+| ![Crisis overview](docs/screenshots/01_crisis_overview.png) **Water crisis:** the river's long profile with live dam levels, provincial stress map, profiles | ![Citizen problems](docs/screenshots/02_citizen_problems.png) **What citizens face:** sourced problem cards |
 | ![Root causes](docs/screenshots/03_root_causes_evidence.png) **Why:** rain vs river flow, warming stripes, snow, and causes | ![Solutions matrix](docs/screenshots/04_solutions_matrix.png) **What can be done:** impact × time-to-deliver |
 | ![Simulator](docs/screenshots/05_simulator_controls.png) **Solutions simulator:** real drought years, dam levels, 10 levers | ![Who runs dry](docs/screenshots/07_story_who_runs_dry.png) **3D story · who runs dry first** |
 | ![Where the water goes](docs/screenshots/08_story_where_water_goes.png) **3D story · where the water goes** | ![Your plan](docs/screenshots/09_story_your_plan.png) **3D story · your plan:** what gets built, where, and its own effect |
@@ -78,8 +78,8 @@ The rains of winter 2025-26 refilled the dams, **yet multi-day cuts still happen
 
 **Dashboard (Streamlit + Plotly + Three.js)**
 - **Five tabs:** water crisis, solutions simulator, 30-day operations, hydrograph & forecast, data QA & sources.
-- **Bilingual EN/FR**, dark mode, colour-blind-safe palettes, and a red → grey → blue diverging scale for tap hours.
-- **A 7-chapter animated 3D story:** basin → drought month by month → who runs dry → where the water goes → your plan → what changes → explore. It is a Streamlit components v2 element that stays mounted and **animates to new results instead of reloading**.
+- **Bilingual EN/FR**, a light survey-map design, colour-blind-safe palettes, and a red → neutral → blue diverging scale for tap hours.
+- **A 7-chapter animated 3D story:** on the real relief of the Atlas, with mapped rivers and lakes: basin → drought month by month → who runs dry → where the water goes → your plan → what changes → explore. It is a Streamlit components v2 element that stays mounted and **animates to new results instead of reloading**.
 - **Responsive:** the simulator is an `st.fragment` and LP solves are cached per scenario. A slider step is about 0.5 s server-side, and month and before/after changes are instant because they run in the browser.
 
 ## Architecture
@@ -109,7 +109,7 @@ cd atlas-hydro-dss
 uv sync
 uv run python -m src.ingestion.fetch_hydro_climate      # live 122-day window   (~5 s)
 uv run python -m src.ingestion.fetch_climate_history    # 1991 → today archive (~30 s)
-uv run pytest                                           # 205 tests
+uv run pytest                                           # 223 tests
 uv run streamlit run src/app/dashboard.py               # http://localhost:8501
 ```
 
@@ -145,12 +145,12 @@ src/
     └── views/  crisis · simulator · simulator_map + basin_story/ (3D) · operations · hydrology · qa
 data/reference/                     province boundaries (geoBoundaries) · knowledge base (JSON)
 docs/                               REPORT.md · screenshots · original project brief
-tests/                              205 tests (pipeline QA, both LPs, knowledge base, dashboard, 3D story)
+tests/                              223 tests (pipeline QA, both LPs, knowledge base, dashboard, 3D story)
 ```
 
 ## Testing
 
-There are 205 tests (`uv run pytest`). They cover:
+There are 223 tests (`uv run pytest`). They cover:
 - **API contracts and physical bounds:** NaN, negative values, inverted ensembles, unit conversion.
 - **Pipeline behaviour:** retries, idempotent upserts and quarantine.
 - **Model correctness:** mass balance on every day and month, cascade routing, capacities, the aquifer budget and priority ordering.

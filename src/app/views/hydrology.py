@@ -7,7 +7,7 @@ import polars as pl
 import streamlit as st
 
 from src.app.i18n import t
-from src.app.ui import BLUE, MUTED, TEXT_2, USE_COLORS, base_layout, show
+from src.app.ui import BLUE, MUTED, TEXT_2, USE_COLORS, base_layout, rgba, show
 from src.config import NODES, NODES_BY_ID
 
 
@@ -23,7 +23,7 @@ def render(hydro: pl.DataFrame) -> None:
                              mode="lines", line=dict(width=0), hoverinfo="skip", showlegend=False))
     fig.add_trace(go.Scatter(x=fc["date"].to_list(), y=fc["discharge_p25_m3s"].to_list(),
                              mode="lines", line=dict(width=0), fill="tonexty",
-                             fillcolor="rgba(57,135,229,0.22)", name=t("h_band"),
+                             fillcolor=rgba(BLUE, 0.2), name=t("h_band"),
                              hovertemplate="p25 %{y:.2f} m³/s<extra></extra>"))
     fig.add_trace(go.Scatter(x=hist["date"].to_list(), y=hist["river_discharge_m3s"].to_list(),
                              mode="lines", line=dict(width=2, color=TEXT_2), name=t("h_hist"),

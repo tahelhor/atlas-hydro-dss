@@ -1,7 +1,7 @@
 """Animated 3D "basin story" for the solutions simulator (Three.js, Streamlit components v2).
 
 The component stays mounted: when a slider moves, Python sends new data and the scene
-*animates* to it (province colours and heights, reservoir levels, flows, solution assets)
+*animates* to it (province colours, reservoir levels, flows, solution assets)
 instead of reloading. It tells the scenario as a guided story in seven chapters:
 
     1 the basin · 2 the drought year, month by month · 3 who runs dry first ·
@@ -9,7 +9,7 @@ instead of reloading. It tells the scenario as a guided story in seven chapters:
     6 what changes for people · 7 explore freely (orbit, hover, month timeline, before/after)
 
 Every piece of text is prepared here in the active language; the JavaScript only animates.
-Positions of dams and capitals are mapped; rivers, routes and asset footprints are schematic.
+Relief, rivers and lakes are baked into the module. Routes and asset footprints are schematic.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from pathlib import Path
 import streamlit as st
 
 from src.app.i18n import lang
-from src.config import NODES_BY_ID
+from src.config import DATA_DIR, NODES_BY_ID
 from src.models.regional_planner import PlannerResult, SolutionLevers, YearInputs
 from src.region.planner_config import (
     DEMANDS, INFLOW_NORMAL_MM3, LEVERS, MONTH_LABELS, RESERVOIRS as MODEL_RESERVOIRS,
@@ -29,6 +29,7 @@ from src.region.planner_config import (
 from src.region.provinces import PROVINCES, PROVINCES_BY_ID, province_geojson
 
 ASSET_DIR = Path(__file__).with_name("basin_story")
+TERRAIN_FILE = DATA_DIR / "reference" / "bmk_terrain.json"
 BIG_DAMS = {"HANSALI", "BIN_EL_OUIDANE", "AL_MASSIRA"}
 _RESERVOIR_SITE_IDS = {
     "HANSALI": "DAM_AHMED_EL_HANSALI",
@@ -38,11 +39,7 @@ _RESERVOIR_SITE_IDS = {
 # schematic geography (lon, lat) - labelled as schematic in the UI
 TADLA_CENTER = (-6.55, 32.42)
 COAST = (-8.25, 32.62)
-RIVERS = {
-    "oum_er_rbia": [(-5.669, 32.94), (-5.78, 32.78), (-5.922, 32.515), (-6.10, 32.57), (-6.27, 32.60),
-                    (-6.62, 32.63), (-6.98, 32.57), (-7.30, 32.50), (-7.638, 32.473)],
-    "el_abid": [(-6.464, 32.106), (-6.58, 32.22), (-6.74, 32.36), (-6.88, 32.47), (-6.98, 32.57)],
-}
+
 
 # What each solution physically builds and where (schematic) - drawn as 3D assets.
 _PROJECT_VISUALS = {
@@ -144,7 +141,9 @@ _COPY = {
     "legend_service": ("Tap water, hours/day", "Eau au robinet, h/jour"),
     "legend_dam": ("Dam water level", "Niveau des barrages"),
     "legend_flow": ("Water deliveries", "Livraisons d'eau"),
-    "legend_schematic": ("Rivers and routes are schematic", "Rivières et tracés schématiques"),
+    "legend_schematic": ("Mapped rivers and lakes · Schematic routes and assets · Relief ×7.5 · Illustrative snow",
+                         "Cours d’eau et lacs cartographiés · Tracés et équipements schématiques · Relief ×7,5 · Neige indicative"),
+    "month": ("Month", "Mois"),
     "hours": ("h/day", "h/jour"), "worst": ("worst month", "pire mois"),
     "breakdowns": ("days/yr without water from breakdowns", "jours/an sans eau (pannes)"),
     "no_tap": ("residents without a tap", "habitants sans robinet"),
@@ -301,7 +300,6 @@ def build_payload(base: PlannerResult, sol: PlannerResult, levers: SolutionLever
         "replayYear": inp.year,  # hydrological year ending in August
         "tadla": {"lon": TADLA_CENTER[0], "lat": TADLA_CENTER[1]},
         "coast": {"lon": COAST[0], "lat": COAST[1]},
-        "rivers": [[list(p) for p in pts] for pts in RIVERS.values()],
         "cities": [{"id": p.province_id, "lat": p.lat, "lon": p.lon} for p in PROVINCES],
         "provinces": provinces,
         "reservoirs": reservoirs,
@@ -593,22 +591,23 @@ def _chapters(fr: bool, inp: YearInputs, base: PlannerResult, sol: PlannerResult
 
 # =========================================================================== component
 def _asset_signature() -> str:
-    return "|".join(f"{p.name}:{p.stat().st_mtime_ns}" for p in sorted(ASSET_DIR.iterdir()) if p.is_file())
+    return "|".join(f"{p.name}:{p.stat().st_mtime_ns}" for p in sorted([*ASSET_DIR.iterdir(), TERRAIN_FILE]) if p.is_file())
 
 
 @st.cache_resource(show_spinner=False)
 def _component(signature: str):
-    """Registered once per version of the html/css/js files (signature = their mtimes), so
+    """Registered once per version of the story files and terrain (signature = their mtimes), so
     edits to the story assets are picked up without restarting the server."""
     return st.components.v2.component(
         "atlas_basin_story",
         html=(ASSET_DIR / "story.html").read_text(encoding="utf-8"),
         css=(ASSET_DIR / "story.css").read_text(encoding="utf-8"),
-        js=(ASSET_DIR / "story.js").read_text(encoding="utf-8"),
+        js=(ASSET_DIR / "story.js").read_text(encoding="utf-8").replace(
+            "/*__TERRAIN__*/null", TERRAIN_FILE.read_text(encoding="utf-8"), 1),
     )
 
 
 def render(base: PlannerResult, sol: PlannerResult, levers: SolutionLevers, inp: YearInputs,
            singles: dict[str, PlannerResult]) -> None:
     _component(_asset_signature())(data=build_payload(base, sol, levers, inp, singles),
-                                   key="atlas_basin_story", height=700)
+                                   key="atlas_basin_story", height="content")

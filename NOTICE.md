@@ -9,6 +9,13 @@ licences:
   https://opendatacommons.org/licenses/odbl/1-0/
   © OpenStreetMap contributors.
 
+* data/reference/bmk_terrain.json
+  Built by src/region/build_terrain.py from two sources:
+  - Relief: Terrain Tiles on AWS (Mapzen), combining SRTM and other public
+    elevation data: https://registry.opendata.aws/terrain-tiles/
+  - River courses and reservoir outlines: © OpenStreetMap contributors, Open
+    Database License (ODbL) 1.0.
+
 * data/reference/bmk_knowledge_base.json and docs/REPORT.md
   Compilation and bilingual summaries by Taha EL HOR, licensed under Creative
   Commons Attribution 4.0 International (CC BY 4.0):

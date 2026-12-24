@@ -3,7 +3,10 @@ per-solution effects and the HTML/JS assets the component depends on."""
 
 from __future__ import annotations
 
+import base64
 import json
+import math
+import struct
 import re
 import time
 
@@ -46,6 +49,7 @@ def payload(world):
 
 def test_payload_is_json_and_compact(payload):
     text = json.dumps(payload)
+    assert "terrain" not in payload and "elevation" not in text
     assert len(text) < 120_000  # sent on every slider move
 
 
@@ -195,3 +199,41 @@ def test_assets_wire_up():
     from src.app.views.simulator_map import _PROJECT_VISUALS
     assert {v["anchor"] for v in _PROJECT_VISUALS.values()} <= anchors  # every solution has 3D assets
     assert set(_PROJECT_VISUALS) == set(LEVERS)
+
+
+def test_terrain_matches_geography():
+    from src.app.views.simulator_map import BIG_DAMS, TERRAIN_FILE
+    from src.region.provinces import province_geojson
+
+    assert TERRAIN_FILE.stat().st_size < 500_000
+    terrain = json.loads(TERRAIN_FILE.read_text(encoding="utf-8"))
+    assert (terrain["cols"], terrain["rows"]) == (340, 290)
+    raw = base64.b64decode(terrain["elevation"], validate=True)
+    heights = struct.unpack("<98600H", raw)
+    assert min(heights) < 500 and 3000 < max(heights) < 4300
+    west, south, east, north = terrain["bounds"]
+    for feature in province_geojson()["features"]:
+        g = feature["geometry"]
+        polygons = [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]
+        for polygon in polygons:
+            for ring in polygon:
+                assert all(west <= x <= east and south <= y <= north for x, y in ring)
+    assert set(terrain["lake_centers"]) == set(terrain["lakes"]) == BIG_DAMS
+    for key, center in terrain["lake_centers"].items():
+        ring = terrain["lakes"][key][0]
+        assert len(ring) > 10 and ring[0] == ring[-1]
+        river = terrain["rivers"]["el_abid" if key == "BIN_EL_OUIDANE" else "oum_er_rbia"]
+        assert min(math.dist(center, point) for point in river) < 0.02
+
+
+def test_terrain_injected_once(monkeypatch):
+    from src.app.views import simulator_map as story
+
+    token = "/*__TERRAIN__*/null"
+    assert (story.ASSET_DIR / "story.js").read_text(encoding="utf-8").count(token) == 1
+    signature = story._asset_signature()
+    assert story.TERRAIN_FILE.name in signature
+    monkeypatch.setattr(story.st.components.v2, "component", lambda name, **kwargs: kwargs)
+    js = story._component.__wrapped__(signature)["js"]
+    assert token not in js
+    assert js.count(story.TERRAIN_FILE.read_text(encoding="utf-8")) == 1

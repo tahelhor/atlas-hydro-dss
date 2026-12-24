@@ -13,18 +13,20 @@ LANGS = {"en": "English", "fr": "Français"}
 
 STRINGS: dict[str, tuple[str, str]] = {
     # ---- app chrome
-    "app_title": ("Atlas Hydro-Climate DSS · Béni Mellal–Khénifra & Oum Er-Rbia",
-                  "Atlas Hydro-Climat · Béni Mellal–Khénifra & Oum Er-Rbia"),
-    "app_sub": ("From live satellite & reanalysis data to decisions: why taps run dry, who is "
-                "affected, and which solutions work · data as of {date}",
-                "Des données satellitaires et de réanalyse aux décisions : pourquoi les robinets "
-                "se tarissent, qui est touché, quelles solutions fonctionnent · données au {date}"),
+    "app_name": ("Atlas Hydro-DSS, the Oum Er-Rbia basin in Morocco",
+                 "Atlas Hydro-DSS, le bassin de l'Oum Er-Rbia au Maroc"),
+    "app_title": ("Why taps run dry in Béni Mellal⁠–⁠Khénifra, and what would fix it",
+                  "Pourquoi les robinets se tarissent à Béni Mellal⁠–⁠Khénifra, et comment y remédier"),
+    "app_sub": ("Live river and weather data, 35 years of climate records and two water-allocation models, "
+                "in one place. Forecast from {date}.",
+                "Données fluviales et météo en direct, 35 ans d'archives climatiques et deux modèles "
+                "d'allocation de l'eau, réunis. Prévision au {date}."),
     "language": ("Language", "Langue"),
-    "tab_crisis": ("🚰 Water crisis", "🚰 Crise de l'eau"),
-    "tab_sim": ("🧪 Solutions simulator", "🧪 Simulateur de solutions"),
-    "tab_ops": ("🗺️ 30-day operations", "🗺️ Opérations 30 jours"),
-    "tab_hydro": ("🌊 Hydrograph & forecast", "🌊 Hydrogramme & prévision"),
-    "tab_qa": ("🛡️ Data QA & sources", "🛡️ Qualité des données & sources"),
+    "tab_crisis": ("Water crisis", "Crise de l'eau"),
+    "tab_sim": ("Solutions simulator", "Simulateur de solutions"),
+    "tab_ops": ("30-day operations", "Opérations 30 jours"),
+    "tab_hydro": ("River forecast", "Prévision du fleuve"),
+    "tab_qa": ("Data and sources", "Données et sources"),
     "warehouse_missing": ("Warehouse not found. Build it first:", "Entrepôt introuvable. Construisez-le :"),
     "boot_first": ("First start: downloading live Copernicus/ECMWF data and 35 years of climate "
                    "history (about a minute)…",
@@ -44,16 +46,16 @@ STRINGS: dict[str, tuple[str, str]] = {
     "kpi_et0": ("Mean FAO ET0", "ET0 FAO moyenne"),
     "kpi_et0_sub": ("evaporation loss {evap:,.1f} Mm³ / 30 d", "pertes par évaporation {evap:,.1f} Mm³ / 30 j"),
     "kpi_status": ("Optimisation status", "Statut de l'optimisation"),
-    "kpi_status_sub": ("unmet {unmet:,.1f} Mm³ ({share:.1f}%) · solved in {ms:.0f} ms",
-                       "déficit {unmet:,.1f} Mm³ ({share:.1f}%) · résolu en {ms:.0f} ms"),
+    "kpi_status_sub": ("unmet {unmet:,.1f} Mm³ ({share:.1f}%)",
+                       "déficit {unmet:,.1f} Mm³ ({share:.1f}%)"),
     "status_Optimal": ("Optimal", "Optimal"),
     "status_Deficit Warning": ("Deficit Warning", "Alerte déficit"),
     # ---- sidebar
-    "sb_title": ("🎛️ 30-day operations levers", "🎛️ Leviers opérationnels 30 jours"),
-    "sb_caption": ("Drive the 30-day reservoir model (KPI ribbon & Operations tab). Every change "
-                   "re-solves the PuLP linear program.",
-                   "Pilotent le modèle de barrages à 30 jours (bandeau & onglet Opérations). Chaque "
-                   "changement relance le programme linéaire PuLP."),
+    "sb_title": ("Set the next 30 days", "Réglez les 30 prochains jours"),
+    "sb_caption": ("Change the inflow, the irrigation demand or the safety reserve. The model "
+                   "recalculates the best way to share the water, here and at the top of the page.",
+                   "Modifiez les apports, la demande d'irrigation ou la réserve de sécurité. Le "
+                   "modèle recalcule le meilleur partage de l'eau, ici et en haut de la page."),
     "sb_forecast": ("GloFAS ensemble forecast", "Prévision d'ensemble GloFAS"),
     "fc_p25": ("p25 · pessimistic", "p25 · pessimiste"),
     "fc_mean": ("mean · central", "moyenne · centrale"),
@@ -74,7 +76,7 @@ STRINGS: dict[str, tuple[str, str]] = {
     "buffer_soft": ("Soft · hedge irrigation first", "Souple · rationner l'irrigation d'abord"),
     "buffer_hard": ("Hard · protect storage at all costs", "Stricte · protéger le stock à tout prix"),
     "sb_run": ("Data run `{run}` · {status}", "Exécution `{run}` · {status}"),
-    "sb_refresh": ("🔄 Refresh live data (Open-Meteo)", "🔄 Actualiser les données (Open-Meteo)"),
+    "sb_refresh": ("Refresh live data (Open-Meteo)", "Actualiser les données (Open-Meteo)"),
     "sb_refreshing": ("Fetching GloFAS v4 + ECMWF data for 4 nodes…",
                       "Récupération GloFAS v4 + ECMWF pour 4 nœuds…"),
     "sb_refreshed": ("Ingested {ok}/{n} rows", "{ok}/{n} lignes intégrées"),
@@ -90,9 +92,9 @@ STRINGS: dict[str, tuple[str, str]] = {
     "ecological": ("Ecological", "Écologique"),
     # ---- operations tab
     "ops_map_caption": ("Marker size ∝ normal capacity · colour = storage % at start of horizon. "
-                        "Lines are a schematic of the river cascade.",
+                        "River courses from OpenStreetMap.",
                         "Taille ∝ capacité normale · couleur = taux de remplissage au départ. "
-                        "Les lignes schématisent la cascade du fleuve."),
+                        "Tracés des cours d'eau : OpenStreetMap."),
     "storage_pct": ("Storage %", "Remplissage %"),
     "ops_status": ("Reservoir status", "État des barrages"),
     "col_reservoir": ("Reservoir", "Barrage"),
@@ -112,7 +114,7 @@ STRINGS: dict[str, tuple[str, str]] = {
                  "Trajectoires de stock prévues vs réserve de sécurité"),
     "buffer": ("buffer", "réserve"),
     "cap": ("cap.", "cap."),
-    "ops_table": ("📋 Allocation table & model assumptions", "📋 Tableau d'allocation & hypothèses"),
+    "ops_table": ("Allocation table & model assumptions", "Tableau d'allocation & hypothèses"),
     "hover_of": ("of", "sur"),
     # ---- hydro tab
     "node": ("Node", "Nœud"),
@@ -133,8 +135,8 @@ STRINGS: dict[str, tuple[str, str]] = {
     "qa_last": ("Last pipeline run", "Dernière exécution"),
     "qa_fresh": ("Data freshness", "Fraîcheur des données"),
     "qa_fresh_v": ("{h:.1f} h ago", "il y a {h:.1f} h"),
-    "qa_fresh_ok": ("✔ fresh (< 24 h)", "✔ à jour (< 24 h)"),
-    "qa_fresh_bad": ("⚠ stale - refresh from sidebar", "⚠ ancienne - actualiser via le menu"),
+    "qa_fresh_ok": ("fresh (< 24 h)", "à jour (< 24 h)"),
+    "qa_fresh_bad": ("stale - refresh below", "ancienne - actualiser ci-dessous"),
     "qa_pass": ("Pydantic pass rate", "Taux de validation Pydantic"),
     "qa_rows": ("{ok} / {n} rows", "{ok} / {n} lignes"),
     "qa_quarantine": ("Rows quarantined", "Lignes en quarantaine"),

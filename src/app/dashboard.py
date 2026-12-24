@@ -2,8 +2,9 @@
 
 Run:  uv run streamlit run src/app/dashboard.py
 
-Tabs: 🚰 water crisis (problems → causes → solutions) · 🧪 solutions simulator (12-month LP)
-· 🗺️ 30-day operations (reservoir LP) · 🌊 hydrograph & forecast · 🛡️ data QA & sources.
+The page opens on the river's long profile with live dam levels, then five tabs: water crisis
+(problems, causes, solutions), solutions simulator (12-month LP, 3D story), 30-day operations
+(reservoir LP), river forecast, data and sources.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ import streamlit as st  # noqa: E402
 from src import bootstrap, warehouse  # noqa: E402
 from src.app import i18n  # noqa: E402
 from src.app.i18n import t  # noqa: E402
+from src.app.river_profile import profile_svg  # noqa: E402
 from src.app.ui import GOOD, WARNING, inject_css, kpi  # noqa: E402
 from src.app.views import crisis, hydrology, operations, qa, simulator  # noqa: E402
 from src.config import DB_PATH, RESERVOIR_IDS, RESERVOIRS  # noqa: E402
@@ -28,9 +30,10 @@ from src.models.water_optimizer import OptimizationResult, ScenarioParams, optim
 from src.region.diagnostics import (  # noqa: E402
     hydro_year_table, load_climate_monthly, load_discharge_monthly,
 )
+from src.region.relief import LAKE_NODES  # noqa: E402
 from src.region.knowledge import KnowledgeBase, knowledge_base  # noqa: E402
 
-st.set_page_config(page_title="Atlas Hydro-DSS · Béni Mellal–Khénifra", page_icon="💧", layout="wide")
+st.set_page_config(page_title="Atlas Hydro-DSS · Béni Mellal–Khénifra", page_icon=":material/water_drop:", layout="wide")
 inject_css()
 
 
@@ -74,12 +77,17 @@ def load_kb() -> tuple[KnowledgeBase | None, str | None]:
         return None, f"{type(exc).__name__}: {exc}"[:300]
 
 
-# =========================================================================== sidebar
-with st.sidebar:
-    st.segmented_control("🌐 " + t("language"), list(i18n.LANGS), default="en", key="lang",
-                         format_func=i18n.LANGS.get)
+# =========================================================================== masthead
+masthead = st.container()
+with masthead:
+    title_col, lang_col = st.columns([5, 1])
+    with lang_col:
+        st.segmented_control("Language / Langue", list(i18n.LANGS), default="en", key="lang",
+                             format_func=i18n.LANGS.get, label_visibility="collapsed")
     if st.session_state.get("lang") is None:  # segmented control can be cleared
         st.session_state["lang"] = "en"
+    headline = st.container()
+
 
 @st.cache_resource(ttl=3600, show_spinner=False)
 def provision_data(_hour: str) -> list[str]:
@@ -102,77 +110,52 @@ except Exception as exc:  # no usable data and the APIs are unreachable
 data_key = DB_PATH.stat().st_mtime
 data = load_data(data_key)
 hydro: pl.DataFrame = data["hydro"]
-runs: pl.DataFrame = data["runs"]
 kb, kb_error = load_kb()
 
-with st.sidebar:
-    st.divider()
-    st.markdown(f"### {t('sb_title')}")
-    st.caption(t("sb_caption"))
-    fc_keys = {"p25": t("fc_p25"), "mean": t("fc_mean"), "p75": t("fc_p75")}
-    forecast = st.radio(t("sb_forecast"), list(fc_keys), index=1, format_func=fc_keys.get)
-    shock = st.slider(t("sb_shock"), -50, 50, 0, 5, help=t("sb_shock_help"))
-    irr_cap = st.slider(t("sb_irr"), 50, 120, 100, 5, help=t("sb_irr_help"))
-    buffer_pct = st.slider(t("sb_buffer"), 10, 40, 20, 1)
-    with st.expander(t("sb_advanced")):
-        init_pct = st.slider(t("sb_init"), 25, 150, 100, 5, help=t("sb_init_help"))
-        buffer_mode = st.radio(t("sb_buffer_mode"), ["soft", "hard"],
-                               format_func=lambda m: t(f"buffer_{m}"))
-    st.divider()
-    last_run = runs.row(0, named=True) if runs.height else None
-    if last_run:
-        st.caption(t("sb_run", run=last_run["run_id"], status=last_run["status"]))
-    if st.button(t("sb_refresh"), width="stretch"):
-        from src.ingestion.fetch_hydro_climate import run_pipeline
+tab_crisis, tab_sim, tab_ops, tab_hydro, tab_qa = st.tabs(
+    [t("tab_crisis"), t("tab_sim"), t("tab_ops"), t("tab_hydro"), t("tab_qa")])
 
-        with st.spinner(t("sb_refreshing")):
-            _, rep = run_pipeline()
-        st.cache_data.clear()
-        st.toast(t("sb_refreshed", ok=rep.rows_passed, n=rep.rows_received), icon="✅")
-        st.rerun()
-
-params = ScenarioParams(
-    inflow_forecast=forecast,  # type: ignore[arg-type]
-    inflow_shock_pct=float(shock),
-    irrigation_cap_pct=float(irr_cap),
-    safety_buffer_pct=float(buffer_pct),
-    initial_storage_pct=float(init_pct),
-    buffer_mode=buffer_mode,  # type: ignore[arg-type]
-)
+# The 30-day sliders sit in their own tab but also drive the header, so they are read first.
+with tab_ops:
+    params = operations.controls()
 result = run_ops(hydro, data_key, params)
 
-# =========================================================================== header + live KPIs
+# =========================================================================== header: river profile + live figures
 fc_dates = hydro.filter(pl.col("is_forecast"))["date"]
-st.markdown(f'<p class="hero-title">💧 {t("app_title")}</p>', unsafe_allow_html=True)
-st.markdown(f'<p class="hero-sub">{t("app_sub", date=f"{fc_dates.min():%d/%m/%Y}")}</p>',
-            unsafe_allow_html=True)
+title_col.markdown(
+    f'<p class="mast-name">{t("app_name")}</p><h1 class="mast-title">{t("app_title")}</h1>'
+    f'<p class="mast-sub">{t("app_sub", date=f"{fc_dates.min():%d/%m/%Y}")}</p>', unsafe_allow_html=True)
 
 if not result.is_optimal:
-    st.error(t("infeasible", s=result.solver_status))
+    headline.error(t("infeasible", s=result.solver_status))
     st.stop()
 
 s = result.summary
 total_cap = sum(n.capacity_mm3 for n in RESERVOIRS)
 mean_et0 = hydro.filter(pl.col("is_forecast") & pl.col("node_id").is_in(RESERVOIR_IDS))["et0_fao_mm"].mean()
-k = st.columns(5)
+levels = {}
+for lake, node_id in LAKE_NODES.items():
+    d = result.daily.filter(pl.col("node_id") == node_id).sort("day")
+    levels[lake] = (100 * d["storage_start_mm3"][0] / d["capacity_mm3"][0], d["storage_pct"][-1])
+labels = {lake: operations.SHORT_NAME[node_id] for lake, node_id in LAKE_NODES.items()}
+headline.markdown(
+    '<div class="profile">' + "".join(
+        f'<div class="{cls}">{profile_svg(levels, labels, i18n.lang(), compact=cls == "narrow")}</div>'
+        for cls in ("wide", "narrow")) + "</div>", unsafe_allow_html=True)
+
+k = headline.container(key="headline_facts").columns(5)
 kpi(k[0], t("kpi_storage"), f"{s['initial_storage']:,.0f} Mm³",
     t("kpi_storage_sub", pct=100 * s["initial_storage"] / total_cap, cap=total_cap))
 delta = s["final_storage"] - s["initial_storage"]
 kpi(k[1], t("kpi_day30"), f"{s['final_storage']:,.0f} Mm³",
-    f"{'▲' if delta >= 0 else '▼'} {abs(delta):,.1f} Mm³ · {100 * s['final_storage'] / total_cap:.1f}%")
+    f"{'▲' if delta >= 0 else '▼'} {abs(delta):,.1f} Mm³, {100 * s['final_storage'] / total_cap:.1f}%")
 kpi(k[2], t("kpi_inflow"), f"{s['local_inflow']:,.1f} Mm³",
     t("kpi_inflow_sub", fc=params.inflow_forecast, shock=params.inflow_shock_pct))
-kpi(k[3], t("kpi_et0"), f"{mean_et0:.2f} mm/j" if i18n.lang() == "fr" else f"{mean_et0:.2f} mm/day",
+kpi(k[3], t("kpi_et0"), f"{mean_et0:.2f} mm/{'j' if i18n.lang() == 'fr' else 'day'}",
     t("kpi_et0_sub", evap=s["evaporation"]))
-ok = result.status == "Optimal"
-icon, color = ("✔", GOOD) if ok else ("⚠", WARNING)
-kpi(k[4], t("kpi_status"),
-    f'<span class="badge"><span class="dot" style="background:{color}"></span>{icon} {t("status_" + result.status)}</span>',
-    t("kpi_status_sub", unmet=s["unmet"], share=s["unmet_share_pct"], ms=1000 * result.solve_seconds))
-
-st.write("")
-tab_crisis, tab_sim, tab_ops, tab_hydro, tab_qa = st.tabs(
-    [t("tab_crisis"), t("tab_sim"), t("tab_ops"), t("tab_hydro"), t("tab_qa")])
+color = GOOD if result.status == "Optimal" else WARNING
+kpi(k[4], t("kpi_status"), f'<span style="color:{color}">{t("status_" + result.status)}</span>',
+    t("kpi_status_sub", unmet=s["unmet"], share=s["unmet_share_pct"]))
 
 has_history = data["climate"] is not None and data["discharge"] is not None
 history_msg = ("Run `uv run python -m src.ingestion.fetch_climate_history` to load the 1991-today "

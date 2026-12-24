@@ -2,22 +2,24 @@
 
 from __future__ import annotations
 
+import html
+
 import plotly.graph_objects as go
 import polars as pl
 import streamlit as st
 
 from src.app.i18n import lang, pick
 from src.app.ui import (
-    AQUA, BLUE, CRITICAL, DIVERGING_BLUE, DIVERGING_RED, GRID, MUTED, ORANGE, SEQ_STRESS, SERIOUS,
-    SURFACE, TEXT, TEXT_2, WARNING, base_layout, callout, card, esc, kpi, section, severity_badge,
-    show,
+    BLUE, CRITICAL, DIVERGING_BLUE, DIVERGING_MID, DIVERGING_RED, GRID, MAP_STYLE, MUTED, ORANGE,
+    SEQ_STRESS, SERIOUS, SNOW, SURFACE, TEXT, TEXT_2, WARNING, base_layout, callout, card, esc, kpi, rgba,
+    section, severity_badge, show,
 )
 from src.region.diagnostics import REF_END, REF_START, amplification, drought_streak
 from src.region.knowledge import KnowledgeBase
 from src.region.provinces import PROVINCES_BY_ID, province_geojson
 
 L = {  # tab-local bilingual copy
-    "kicker1": ("1 · What citizens face", "1 · Ce que vivent les citoyens"),
+    "kicker1": ("What citizens face", "Ce que vivent les citoyens"),
     "title1": ("Five provinces, one shrinking resource", "Cinq provinces, une ressource qui s'épuise"),
     "lead1": ("Béni Mellal–Khénifra is the source region of the Oum Er-Rbia, Morocco's second "
               "river - yet its towns and farms ran short of water during the 2019–2025 drought. "
@@ -27,20 +29,20 @@ L = {  # tab-local bilingual copy
               "Maroc - et pourtant ses villes et ses fermes ont manqué d'eau pendant la sécheresse "
               "2019–2025. Couleur = score de stress issu des sources citées ; points = villes avec "
               "coupures documentées."),
-    "daily": ("🏠 Daily life", "🏠 Vie quotidienne"),
-    "agri": ("🌾 Agriculture & livelihoods", "🌾 Agriculture & revenus"),
-    "env": ("🌍 Environment & economy", "🌍 Environnement & économie"),
+    "daily": ("Daily life", "Vie quotidienne"),
+    "agri": ("Agriculture & livelihoods", "Agriculture & revenus"),
+    "env": ("Environment & economy", "Environnement & économie"),
     "stories": ("Voices from the region", "Témoignages de la région"),
-    "kicker2": ("2 · Why it happens", "2 · Pourquoi"),
+    "kicker2": ("Why it happens", "Pourquoi"),
     "title2": ("A drought amplified by heat, over-pumping and fragile networks",
                "Une sécheresse amplifiée par la chaleur, le surpompage et des réseaux fragiles"),
-    "kicker3": ("3 · What can be done", "3 · Que faire"),
+    "kicker3": ("What can be done", "Que faire"),
     "title3": ("Solutions: quick wins and structural fixes", "Solutions : gains rapides et réformes de fond"),
     "lead3": ("Rows = how much water or reliability a solution secures; columns = how fast it can "
-              "be delivered. Hover a solution for its potential; those marked 🧪 can be tested in "
+              "be delivered. Hover a solution for its potential; those marked “simulator” can be tested in "
               "the simulator tab.",
               "Lignes = eau ou fiabilité sécurisée ; colonnes = rapidité de mise en œuvre. Survolez "
-              "une solution pour voir son potentiel ; celles marquées 🧪 sont testables dans le "
+              "une solution pour voir son potentiel ; celles marquées « simulateur » sont testables dans le "
               "simulateur."),
     "sev": ({1: "Moderate", 2: "Severe", 3: "Critical"}, {1: "Modéré", 2: "Sévère", 3: "Critique"}),
     "pop": ("Population (2024 census)", "Population (RGPH 2024)"),
@@ -59,10 +61,10 @@ L = {  # tab-local bilingual copy
     "stripes": ("Warming stripes - mean temperature anomaly (°C) vs {r1}–{r2}",
                 "Bandes de réchauffement - anomalie de température (°C) vs {r1}–{r2}"),
     "snow_t": ("Atlas snowfall (cm/yr, 5 capitals)", "Neige sur l'Atlas (cm/an, 5 chefs-lieux)"),
-    "evidence": ("📊 What the data shows", "📊 Ce que montrent les données"),
-    "groups": {"climate": ("🌡️ Climate", "🌡️ Climat"), "overuse": ("⛏️ Over-use", "⛏️ Surexploitation"),
-               "infrastructure": ("🚧 Infrastructure", "🚧 Infrastructures"),
-               "governance": ("⚖️ Allocation & governance", "⚖️ Répartition & gouvernance")},
+    "evidence": ("What the data shows", "Ce que montrent les données"),
+    "groups": {"climate": ("Climate", "Climat"), "overuse": ("Over-use", "Surexploitation"),
+               "infrastructure": ("Infrastructure", "Infrastructures"),
+               "governance": ("Allocation & governance", "Répartition & gouvernance")},
     "horizon": {"short": ("Quick win (< 1 yr)", "Rapide (< 1 an)"),
                 "medium": ("1–3 years", "1–3 ans"), "long": ("Structural (3+ yrs)", "Structurel (3 ans +)")},
     "impact_axis": ("Water secured", "Eau sécurisée"),
@@ -72,8 +74,11 @@ L = {  # tab-local bilingual copy
              "high": ("High cost", "Coût élevé")},
     "potential": ("Potential", "Potentiel"),
     "barriers": ("Barriers", "Freins"),
-    "simulate": ("🧪 testable in simulator", "🧪 testable dans le simulateur"),
-    "sources": ("📚 Sources ({n}) · compiled {d}", "📚 Sources ({n}) · compilées le {d}"),
+    "simulate": ("testable in simulator", "testable dans le simulateur"),
+    "details": ("What each solution involves, its potential and its barriers",
+                "Ce que chaque solution implique, son potentiel et ses freins"),
+    "in_sim": ("simulator", "simulateur"),
+    "sources": ("Sources ({n}) · compiled {d}", "Sources ({n}) · compilées le {d}"),
     "stress": ("Stress score", "Score de stress"),
     "supply": ("Where the water comes from", "D'où vient l'eau"),
     "issue": ("Main issue", "Problème principal"),
@@ -135,9 +140,8 @@ def render(kb: KnowledgeBase, years: pl.DataFrame) -> None:
             f'<p><b style="color:{TEXT}">{_l("supply")}:</b> {esc(pick(prof, "supply"))}</p>'
             f'<p><b style="color:{TEXT}">{_l("issue")}:</b> {esc(pick(prof, "main_issue"))}</p>'
         )
-        card(st, "📍", f"{geo.name_fr} · {geo.name_ar}", body,
-             foot=_sources_foot(kb, prof.source_ids), accent=stress_color,
-             chips=[f"🚱 {t}" for t in towns])
+        card(st, f"{geo.name_fr} · {geo.name_ar}", body, foot=_sources_foot(kb, prof.source_ids),
+             meta=f"{_l('affected_towns')}: {', '.join(towns)}" if towns else "")
 
     cats = [("daily_life", _l("daily")), ("agriculture", _l("agri"))]
     if any(p.category in ("environment", "economy") for p in kb.problems):
@@ -150,15 +154,15 @@ def render(kb: KnowledgeBase, years: pl.DataFrame) -> None:
                  if (p.category == cat or (cat == "env" and p.category in ("environment", "economy")))]
         for p in sorted(items, key=lambda p: -p.severity):
             chips = [PROVINCES_BY_ID[x].name_fr if x in PROVINCES_BY_ID else "Région" for x in p.provinces]
-            card(col, p.icon, pick(p, "title"),
+            card(col, pick(p, "title"),
                  f'{severity_badge(p.severity, sev_labels)}<br>{esc(pick(p, "desc"))}',
-                 foot=_sources_foot(kb, p.source_ids), chips=chips)
+                 foot=_sources_foot(kb, p.source_ids), meta=", ".join(chips))
 
     if kb.stories:
-        st.markdown(f"##### 💬 {_l('stories')}")
+        st.markdown(f"##### {_l('stories')}")
         scol = st.columns(min(len(kb.stories), 3), gap="medium")
         for i, s in enumerate(kb.stories):
-            card(scol[i % len(scol)], s.icon, PROVINCES_BY_ID[s.province_id].name_fr,
+            card(scol[i % len(scol)], PROVINCES_BY_ID[s.province_id].name_fr,
                  f'<i>“{esc(pick(s, "quote"))}”</i>', foot=_sources_foot(kb, s.source_ids))
 
     # ------------------------------------------------------------------ 2. causes
@@ -173,30 +177,29 @@ def render(kb: KnowledgeBase, years: pl.DataFrame) -> None:
         _snow_chart(years)
 
     groups = ["climate", "overuse", "infrastructure", "governance"]
-    accents = {"climate": ORANGE, "overuse": SERIOUS, "infrastructure": BLUE, "governance": AQUA}
     gcols = st.columns(4, gap="medium")
     for col, g in zip(gcols, groups):
         en, fr = L["groups"][g]
         col.markdown(f"##### {fr if lang() == 'fr' else en}")
         for rc in [r for r in kb.root_causes if r.group == g]:
-            card(col, rc.icon, pick(rc, "title"),
-                 f'{esc(pick(rc, "desc"))}<br><span style="color:{TEXT}">▸ {esc(pick(rc, "evidence"))}</span>',
-                 foot=_sources_foot(kb, rc.source_ids), accent=accents[g])
+            card(col, pick(rc, "title"),
+                 f'{esc(pick(rc, "desc"))}<br><span style="color:{TEXT}">{esc(pick(rc, "evidence"))}</span>',
+                 foot=_sources_foot(kb, rc.source_ids))
 
     # ------------------------------------------------------------------ 3. solutions
     section(_l("kicker3"), _l("title3"), _l("lead3"))
     _solution_matrix(kb)
-    scols = st.columns(3, gap="medium")
-    for i, s in enumerate(sorted(kb.solutions, key=lambda s: (-s.impact, ["short", "medium", "long"].index(s.horizon)))):
-        hz = L["horizon"][s.horizon][1 if lang() == "fr" else 0]
-        cost = L["cost"][s.cost][1 if lang() == "fr" else 0]
-        imp = L["impact"][s.impact][1 if lang() == "fr" else 0]
-        chips = [f"⏱ {hz}", f"💰 {cost}", f"💧 {imp}"] + ([_l("simulate")] if s.lever else [])
-        body = (f'{esc(pick(s, "desc"))}<br><b style="color:{TEXT}">{_l("potential")}:</b> '
-                f'{esc(pick(s, "potential"))}<br><b style="color:{TEXT}">{_l("barriers")}:</b> '
-                f'{esc(pick(s, "barriers"))}')
-        card(scols[i % 3], s.icon, pick(s, "title"), body, foot=_sources_foot(kb, s.source_ids),
-             chips=chips)
+    with st.expander(_l("details")):
+        scols = st.columns(3, gap="medium")
+        for i, s in enumerate(sorted(kb.solutions, key=lambda s: (-s.impact, ["short", "medium", "long"].index(s.horizon)))):
+            hz = L["horizon"][s.horizon][1 if lang() == "fr" else 0]
+            cost = L["cost"][s.cost][1 if lang() == "fr" else 0]
+            imp = L["impact"][s.impact][1 if lang() == "fr" else 0]
+            chips = [hz, cost, f"{_l('impact_axis').lower()}: {imp.lower()}"] + ([_l("simulate")] if s.lever else [])
+            body = (f'{esc(pick(s, "desc"))}<br><b style="color:{TEXT}">{_l("potential")}:</b> '
+                    f'{esc(pick(s, "potential"))}<br><b style="color:{TEXT}">{_l("barriers")}:</b> '
+                    f'{esc(pick(s, "barriers"))}')
+            card(scols[i % 3], pick(s, "title"), body, foot=_sources_foot(kb, s.source_ids), meta=", ".join(chips))
 
     with st.expander(_l("sources", n=len(kb.sources), d=kb.compiled_on.isoformat())):
         st.caption(pick(kb, "disclaimer"))
@@ -232,7 +235,7 @@ def _province_map(kb: KnowledgeBase) -> None:
     fig.add_trace(go.Choroplethmap(
         geojson=gj, locations=ids, featureidkey="id",
         z=[prof[i].stress_score for i in ids], zmin=1, zmax=5, colorscale=SEQ_STRESS,
-        marker=dict(line=dict(color="#55534d", width=1), opacity=0.78),
+        marker=dict(line=dict(color=TEXT, width=1), opacity=0.72),
         colorbar=dict(title=dict(text=_l("stress"), font=dict(color=TEXT_2)), tickvals=[1, 2, 3, 4, 5],
                       tickfont=dict(color=TEXT_2), thickness=10, len=0.55, x=1.0),
         customdata=[[PROVINCES_BY_ID[i].name_fr, prof[i].population_2024, pick(prof[i], "main_issue")]
@@ -242,16 +245,16 @@ def _province_map(kb: KnowledgeBase) -> None:
     if kb.towns:
         fig.add_trace(go.Scattermap(
             lat=[t.lat for t in kb.towns], lon=[t.lon for t in kb.towns], mode="markers+text",
-            marker=dict(size=11, color=CRITICAL), text=[t.name for t in kb.towns],
+            marker=dict(size=10, color=TEXT), text=[t.name for t in kb.towns],
             textposition="top right", textfont=dict(color=TEXT, size=11),
             customdata=[[t.name, pick(t, "note")] for t in kb.towns],
-            hovertemplate="<b>🚱 %{customdata[0]}</b><br>%{customdata[1]}<extra></extra>",
+            hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<extra></extra>",
             name=_l("affected_towns"),
         ))
     fig.update_layout(
-        map=dict(style="carto-darkmatter", center=dict(lat=32.45, lon=-6.25), zoom=6.9),
+        map=dict(style=MAP_STYLE, center=dict(lat=32.45, lon=-6.25), zoom=6.9),
         height=500, margin=dict(l=0, r=0, t=0, b=0), paper_bgcolor="rgba(0,0,0,0)",
-        legend=dict(x=0.01, y=0.99, bgcolor="rgba(26,26,25,0.85)", font=dict(color=TEXT_2)),
+        legend=dict(x=0.01, y=0.99, bgcolor=rgba(SURFACE, 0.9), font=dict(color=TEXT_2)),
         hoverlabel=dict(bgcolor=SURFACE, bordercolor=GRID, font=dict(color=TEXT)),
     )
     show(fig)
@@ -269,7 +272,7 @@ def _rain_vs_flow(years: pl.DataFrame) -> None:
                              marker=dict(size=8, line=dict(color=SURFACE, width=2)),
                              hovertemplate="%{x}: %{y:+.0f}%<extra></extra>"))
     fig.add_hline(y=0, line=dict(color=MUTED, width=1))
-    fig.add_vrect(x0=2019.5, x1=2025.5, fillcolor="rgba(208,59,59,0.08)", line_width=0,
+    fig.add_vrect(x0=2019.5, x1=2025.5, fillcolor=rgba(CRITICAL, 0.07), line_width=0,
                   annotation_text="2020–2025", annotation_position="top left",
                   annotation_font=dict(color=TEXT_2, size=11))
     base_layout(fig, 360, title=_l("rain_vs_flow"), hovermode="x unified", bargap=0.3)
@@ -283,7 +286,7 @@ def _warming_stripes(years: pl.DataFrame) -> None:
     lim = max(abs(min(an)), abs(max(an)))
     fig = go.Figure(go.Heatmap(
         x=hy, y=[""], z=[an], zmin=-lim, zmax=lim, xgap=1,
-        colorscale=[[0, DIVERGING_BLUE], [0.5, "#383835"], [1, DIVERGING_RED]],
+        colorscale=[[0, DIVERGING_BLUE], [0.5, DIVERGING_MID], [1, DIVERGING_RED]],
         colorbar=dict(title=dict(text="°C", font=dict(color=TEXT_2)), tickfont=dict(color=TEXT_2),
                       thickness=10),
         hovertemplate="%{x}: %{z:+.2f} °C<extra></extra>",
@@ -295,7 +298,7 @@ def _warming_stripes(years: pl.DataFrame) -> None:
 
 def _snow_chart(years: pl.DataFrame) -> None:
     fig = go.Figure(go.Bar(x=years["hy"].to_list(), y=years["snow_cm"].to_list(),
-                           marker=dict(color="#cde2fb", cornerradius=2),
+                           marker=dict(color=SNOW, cornerradius=2),
                            hovertemplate="%{x}: %{y:.1f} cm<extra></extra>"))
     base_layout(fig, 220, title=_l("snow_t"), bargap=0.25)
     show(fig)
@@ -305,33 +308,17 @@ def _solution_matrix(kb: KnowledgeBase) -> None:
     """Impact × time-to-deliver grid; each cell lists its solutions with a cost marker."""
     i = 1 if lang() == "fr" else 0
     horizons = ("short", "medium", "long")
-    cost_mark = {"low": "€", "medium": "€€", "high": "€€€"}
-    tint = {3: "rgba(25,158,112,0.16)", 2: "rgba(57,135,229,0.12)", 1: "rgba(138,137,127,0.10)"}
-    head = "".join(f'<th style="padding:8px 10px;color:{TEXT_2};font-weight:600;text-align:left">'
-                   f'⏱ {L["horizon"][h][i]}</th>' for h in horizons)
+    when = [L["horizon"][h][i] for h in horizons]
     rows = []
     for imp in (3, 2, 1):
         cells = []
-        for h in horizons:
-            items = [s for s in kb.solutions if s.impact == imp and s.horizon == h]
-            chips = "".join(
-                f'<div style="background:{SURFACE};border:1px solid {GRID};border-radius:8px;'
-                f'padding:6px 9px;margin:0 0 6px 0;color:{TEXT};font-size:0.84rem" '
-                f'title="{esc(pick(s, "potential"))}">{s.icon} {esc(pick(s, "title"))}'
-                f'<span style="color:{MUTED};font-size:0.74rem"> · {cost_mark[s.cost]}'
-                f'{" · 🧪" if s.lever else ""}</span></div>'
-                for s in items)
-            cells.append(f'<td style="vertical-align:top;padding:8px;background:{tint[imp]};'
-                         f'border-radius:8px">{chips or "&nbsp;"}</td>')
-        label = L["impact"][imp][i]
-        rows.append(f'<tr><th style="padding:8px 10px;color:{TEXT_2};text-align:left;'
-                    f'white-space:nowrap;vertical-align:top">💧 {label}</th>{"".join(cells)}</tr>')
-    legend = ("€ coût faible · €€ moyen · €€€ élevé · 🧪 testable dans le simulateur" if lang() == "fr"
-              else "€ low cost · €€ medium · €€€ high · 🧪 testable in the simulator")
-    st.markdown(
-        f'<table style="width:100%;border-collapse:separate;border-spacing:6px;margin-bottom:6px">'
-        f'<tr><th style="padding:8px 10px;color:{MUTED};text-align:left;font-size:0.78rem">'
-        f'{_l("impact_axis")} ↓ / {_l("time_axis")} →</th>{head}</tr>{"".join(rows)}</table>'
-        f'<p class="note">{legend}</p>',
-        unsafe_allow_html=True,
-    )
+        for h, label in zip(horizons, when):
+            items = "".join(
+                f'<div title="{html.escape(pick(s, "potential"))}">{esc(pick(s, "title"))} '
+                f'<small>{L["cost"][s.cost][i].lower()}{", " + _l("in_sim") if s.lever else ""}</small></div>'
+                for s in kb.solutions if s.impact == imp and s.horizon == h)
+            cells.append(f'<td data-when="{esc(label)}">{items}</td>' if items else "<td></td>")
+        rows.append(f'<tr><th scope="row">{L["impact"][imp][i]}</th>{"".join(cells)}</tr>')
+    head = "".join(f'<th scope="col">{esc(w)}</th>' for w in when)
+    st.markdown(f'<table class="matrix"><thead><tr><th scope="col">{_l("impact_axis")} / {_l("time_axis")}</th>{head}</tr></thead>'
+                f'<tbody>{"".join(rows)}</tbody></table>', unsafe_allow_html=True)
