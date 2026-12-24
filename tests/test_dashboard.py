@@ -24,6 +24,13 @@ def _no_exceptions(at: AppTest) -> None:
     assert not at.exception, [e.value for e in at.exception]
 
 
+def _show_cause_to_effect(at: AppTest) -> None:
+    """The simulator shows one detailed view at a time; this one retells situation, response, change."""
+    next(c for c in at.segmented_control if c.key == "sim_detail").set_value("cause")
+    at.run()
+    _no_exceptions(at)
+
+
 @pytest.fixture
 def app() -> AppTest:
     at = AppTest.from_file(APP, default_timeout=120)
@@ -69,9 +76,9 @@ def test_drought_scenario_resolves_and_warns(app):
 
 
 def test_french_language(app):
+    # one run for both: AppTest cannot replay radios whose translated options changed in between
     next(c for c in app.segmented_control if c.key == "lang").set_value("fr")
-    app.run()
-    _no_exceptions(app)
+    _show_cause_to_effect(app)
     html = _html(app)
     assert "Réserves du bassin" in html
     assert "Ce que vivent les citoyens" in html
@@ -87,7 +94,7 @@ def test_simulator_full_package_improves_service(app):
     package = next(b for b in app.button if "full package" in b.label)
     package.click()
     app.run()
-    _no_exceptions(app)
+    _show_cause_to_effect(app)
     html = _html(app)
     assert "With your solutions, taps run" in html
     assert "The basin story in 3D" in html
@@ -111,3 +118,22 @@ def test_simulator_presets(app):
         btn.click()
         app.run()
         _no_exceptions(app)
+
+
+def test_simulator_detail_views_render(app):
+    for view in ("hours", "cuts", "destinations", "dams"):
+        next(c for c in app.segmented_control if c.key == "sim_detail").set_value(view)
+        app.run()
+        _no_exceptions(app)
+
+
+def test_opening_shows_live_levels_not_the_scenario(app):
+    """The operations sliders are a what-if: they must not change the live figures on the first page."""
+    def opening() -> str:
+        return next(m.value for m in app.markdown if "Basin storage now" in m.value)
+
+    before = opening()
+    next(s for s in app.slider if s.label == "Climate inflow shock (%)").set_value(-50)
+    app.run()
+    _no_exceptions(app)
+    assert opening() == before

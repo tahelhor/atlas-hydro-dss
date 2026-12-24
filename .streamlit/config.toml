@@ -1,10 +1,10 @@
 [theme]
 base = "light"
 primaryColor = "#1B6CA8"
-backgroundColor = "#F4F7F6"
+backgroundColor = "#FFFFFF"
 secondaryBackgroundColor = "#E8EEED"
 textColor = "#12303A"
-borderColor = "#D3DEDF"
+borderColor = "#D9E2E3"
 linkColor = "#1B6CA8"
 font = "'Schibsted Grotesk':https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..700&display=swap, 'Segoe UI', sans-serif"
 headingFont = "'Schibsted Grotesk', 'Segoe UI', sans-serif"

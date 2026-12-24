@@ -231,7 +231,7 @@ def build_payload(base: PlannerResult, sol: PlannerResult, levers: SolutionLever
     inflow_pct = 100 * b["inflow_total"] / INFLOW_NORMAL_MM3
     rain_pct = 100 + b["rain_anomaly_pct"]
     worst = min(pb, key=lambda p: pb[p]["annual"])
-    wname = PROVINCES_BY_ID[worst].name_fr if fr else PROVINCES_BY_ID[worst].name_en
+    wname = PROVINCES_BY_ID[worst].name_fr
     pop = sum(d.population for d in DEMANDS)
 
     provinces = []
@@ -239,7 +239,7 @@ def build_payload(base: PlannerResult, sol: PlannerResult, levers: SolutionLever
         pid = feature["properties"]["province_id"]
         p = PROVINCES_BY_ID[pid]
         provinces.append({
-            "id": pid, "name": p.name_fr if fr else p.name_en, "capital": p.capital,
+            "id": pid, "name": p.name_fr, "capital": p.capital,
             "lat": p.lat, "lon": p.lon, "geometry": feature["geometry"],
             "population": next(d.population for d in DEMANDS if d.province_id == pid),
             "localShare": _local_share(pid),
@@ -353,7 +353,7 @@ def _chapters(fr: bool, inp: YearInputs, base: PlannerResult, sol: PlannerResult
         return {"label": label, "value": value, "tone": tone}
 
     def pname(pid: str) -> str:
-        return PROVINCES_BY_ID[pid].name_fr if fr else PROVINCES_BY_ID[pid].name_en
+        return PROVINCES_BY_ID[pid].name_fr
 
     b, s = base.summary, sol.summary
     pop = sum(d.population for d in DEMANDS)

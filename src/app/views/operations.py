@@ -7,15 +7,17 @@ import polars as pl
 import polars.selectors as cs
 import streamlit as st
 
-from src.app.i18n import t
+from src.app.i18n import lang, t
+from src.app.region_map import map_layout, province_layer, river_layers
 from src.app.ui import (
-    BLUE, CRITICAL, GRID, MAP_STYLE, MUTED, SEQ_BLUE, SURFACE, TEXT, TEXT_2, USE_COLORS, base_layout, rgba, show,
+    BLUE, CRITICAL, GOOD, MUTED, SURFACE, TEXT, TEXT_2, USE_COLORS, WARNING, base_layout, facts, page_head,
+    panel, rgba, show,
 )
 from src.config import (
     DEMANDS, NODES_BY_ID, OPERATING_ASSUMPTIONS, PRIORITY_WEIGHTS, RESERVOIR_IDS, RESERVOIRS,
 )
 from src.models.water_optimizer import USES, OptimizationResult, ScenarioParams
-from src.region.relief import lake_sites, relief
+from src.region.relief import lake_sites
 
 SHORT_NAME = {
     "KHENIFRA_HEADWATERS": "Khénifra",
@@ -26,16 +28,16 @@ SHORT_NAME = {
 
 
 def controls() -> ScenarioParams:
-    """Scenario sliders of the 30-day model. Rendered before the solve; they also drive the page header."""
-    st.markdown(f"#### {t('sb_title')}")
-    st.markdown(f'<p class="note">{t("sb_caption")}</p>', unsafe_allow_html=True)
+    """Scenario controls of the 30-day model."""
+    page_head(t("sb_title"), t("sb_caption"))
+    box = panel("ops_controls")
     fc_keys = {"p25": t("fc_p25"), "mean": t("fc_mean"), "p75": t("fc_p75")}
-    c = st.columns(4, gap="large")
+    c = box.columns(4, gap="large")
     forecast = c[0].radio(t("sb_forecast"), list(fc_keys), index=1, format_func=fc_keys.get)
     shock = c[1].slider(t("sb_shock"), -50, 50, 0, 5, help=t("sb_shock_help"))
     irr_cap = c[2].slider(t("sb_irr"), 50, 120, 100, 5, help=t("sb_irr_help"))
     buffer_pct = c[3].slider(t("sb_buffer"), 10, 40, 20, 1)
-    with st.expander(t("sb_advanced")):
+    with box.expander(t("sb_advanced")):
         a = st.columns(2, gap="large")
         init_pct = a[0].slider(t("sb_init"), 25, 150, 100, 5, help=t("sb_init_help"))
         buffer_mode = a[1].radio(t("sb_buffer_mode"), ["soft", "hard"], format_func=lambda m: t(f"buffer_{m}"))
@@ -62,48 +64,46 @@ def render(result: OptimizationResult, params: ScenarioParams, hydro: pl.DataFra
     res_nodes = list(RESERVOIRS)
     site = lake_sites()  # the mapped lakes: more exact than the model's dam coordinates
 
-    c_map, c_side = st.columns([1, 1], gap="large")
-    with c_map:
-        fig = go.Figure()
-        for course in relief()["rivers"].values():
-            fig.add_trace(go.Scattermap(lat=[p[1] for p in course], lon=[p[0] for p in course], mode="lines",
-                                        line=dict(width=2.5, color=BLUE), hoverinfo="skip", showlegend=False))
+    delta = s["final_storage"] - s["initial_storage"]
+    mean_et0 = hydro.filter(pl.col("is_forecast") & pl.col("node_id").is_in(RESERVOIR_IDS))["et0_fao_mm"].mean()
+    met = result.status == "Optimal"
+    with panel("ops_facts"):
+        facts([
+            (t("ops_change"), f"{s['final_storage']:,.0f} Mm³", t("ops_vs_start", d=delta)),
+            (t("kpi_inflow"), f"{s['local_inflow']:,.1f} Mm³",
+             t("ops_inflow_sub", fc=params.inflow_forecast, shock=params.inflow_shock_pct)),
+            (t("ops_unmet"), f"{s['unmet']:,.1f} Mm³", t("ops_unmet_sub", share=s["unmet_share_pct"])),
+            (t("kpi_et0"), f"{mean_et0:.2f} mm/{'j' if lang() == 'fr' else 'day'}",
+             t("kpi_et0_sub", evap=s["evaporation"])),
+            (t("kpi_status"), f'<span style="color:{GOOD if met else WARNING}">{t("status_" + result.status)}</span>',
+             t("kpi_status_note") if met else t("kpi_status_short")),
+        ])
+
+    c_map, c_side = st.columns([5, 7], gap="small")
+    with c_map, panel("ops_map", t("ops_map"), t("ops_map_caption"), stretch=True):
+        fig = go.Figure([province_layer(), *river_layers(2.5)])
         gauge = NODES_BY_ID["KHENIFRA_HEADWATERS"]
-        fig.add_trace(go.Scattermap(
-            lat=[gauge.lat], lon=[gauge.lon], mode="markers+text",
-            marker=dict(size=13, color=MUTED), text=["Khénifra"], textposition="top right",
-            textfont=dict(color=TEXT_2), showlegend=False,
-            hovertemplate=f"<b>{gauge.name}</b><br>Q: {q_today.get(gauge.node_id, 0):.2f} m³/s"
-                          "<extra></extra>",
+        fig.add_trace(go.Scattergeo(
+            lat=[gauge.lat], lon=[gauge.lon], mode="markers+text", marker=dict(size=9, color=MUTED),
+            text=["Khénifra"], textposition="middle right", textfont=dict(color=TEXT_2), showlegend=False,
+            hovertemplate=f"<b>{gauge.name}</b><br>Q: {q_today.get(gauge.node_id, 0):.2f} m³/s<extra></extra>",
         ))
-        fig.add_trace(go.Scattermap(
-            lat=[site[n.node_id][1] for n in res_nodes], lon=[site[n.node_id][0] for n in res_nodes], mode="markers+text",
-            text=[SHORT_NAME[n.node_id] for n in res_nodes], textposition="bottom center",
-            textfont=dict(color=TEXT, size=12),
-            marker=dict(
-                size=[14 + 0.012 * n.capacity_mm3 for n in res_nodes],
-                color=[start_pct[n.node_id] for n in res_nodes],
-                colorscale=SEQ_BLUE, cmin=0, cmax=100,
-                colorbar=dict(title=dict(text=t("storage_pct"), font=dict(color=TEXT_2)),
-                              tickfont=dict(color=TEXT_2), thickness=10, len=0.6, x=1.0),
-            ),
+        fig.add_trace(go.Scattergeo(
+            lat=[site[n.node_id][1] for n in res_nodes], lon=[site[n.node_id][0] for n in res_nodes],
+            mode="markers+text", textposition=["middle right", "bottom center", "bottom center"],
+            text=[f"{SHORT_NAME[n.node_id]}<br><b>{start_pct[n.node_id]:.0f}%</b>" for n in res_nodes],
+            textfont=dict(color=TEXT, size=13),
+            marker=dict(size=[12 + 0.011 * n.capacity_mm3 for n in res_nodes], color=rgba(BLUE, 0.85),
+                        line=dict(color=SURFACE, width=2)),
             customdata=[[n.name, n.capacity_mm3, start_pct[n.node_id], end_pct[n.node_id],
                          q_today.get(n.node_id, 0)] for n in res_nodes],
             hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]:,.0f} Mm³"
                           "<br>%{customdata[2]:.1f}% → J+30 %{customdata[3]:.1f}%"
-                          "<br>Q %{customdata[4]:.2f} m³/s<extra></extra>",
-            showlegend=False,
+                          "<br>Q %{customdata[4]:.2f} m³/s<extra></extra>", showlegend=False,
         ))
-        fig.update_layout(
-            map=dict(style=MAP_STYLE, center=dict(lat=32.5, lon=-6.65), zoom=7.0),
-            height=520, margin=dict(l=0, r=0, t=0, b=0), paper_bgcolor="rgba(0,0,0,0)",
-            hoverlabel=dict(bgcolor=SURFACE, bordercolor=GRID, font=dict(color=TEXT)),
-        )
-        show(fig)
-        st.caption(t("ops_map_caption"))
+        show(map_layout(fig, 300, (-8.0, -4.4), (31.3, 33.5)))
 
-    with c_side:
-        st.markdown(f"##### {t('ops_status')}")
+    with c_side, panel("ops_status", t("ops_status"), stretch=True):
         rows = []
         for n in res_nodes:
             d = daily.filter(pl.col("node_id") == n.node_id)
@@ -119,21 +119,18 @@ def render(result: OptimizationResult, params: ScenarioParams, hydro: pl.DataFra
             t("col_now"): st.column_config.ProgressColumn(**pct),
             t("col_day30"): st.column_config.ProgressColumn(**pct),
         })
-        st.markdown(f"##### {t('ops_reliability')}")
-        for col, u in zip(st.columns(3), ("potable", "ecological", "irrigation")):
-            col.metric(t(u), f"{s[f'{u}_reliability_pct']:.1f}%",
-                       help=f"{t('use_' + u)} · w = {PRIORITY_WEIGHTS[u]:g}")
-        st.markdown(
-            '<p class="note">' + t(
-                "ops_weights", p=PRIORITY_WEIGHTS["potable"], e=PRIORITY_WEIGHTS["ecological"],
-                i=PRIORITY_WEIGHTS["irrigation"], mode=params.buffer_mode,
-                b=OPERATING_ASSUMPTIONS["buffer_penalty_" + params.buffer_mode]) + "</p>",
-            unsafe_allow_html=True,
-        )
+        st.markdown(f'<p class="panel-title" style="margin-top:0.9rem">{t("ops_reliability")}</p>'
+                    '<p class="panel-note">' + t(
+                        "ops_weights", p=PRIORITY_WEIGHTS["potable"], e=PRIORITY_WEIGHTS["ecological"],
+                        i=PRIORITY_WEIGHTS["irrigation"], mode=params.buffer_mode,
+                        b=OPERATING_ASSUMPTIONS["buffer_penalty_" + params.buffer_mode]) + "</p>",
+                    unsafe_allow_html=True)
+        facts([(t("use_" + u), f"{s[f'{u}_reliability_pct']:.1f}%", "")
+               for u in ("potable", "ecological", "irrigation")])
 
-    st.divider()
-    scope = st.segmented_control(
-        t("ops_scope"), ["BASIN", *RESERVOIR_IDS], default="BASIN",
+    alloc = panel("ops_alloc", t("ops_alloc_title"))
+    scope = alloc.segmented_control(
+        t("ops_scope"), ["BASIN", *RESERVOIR_IDS], default="BASIN", label_visibility="collapsed",
         format_func=lambda n: t("basin_total") if n == "BASIN" else SHORT_NAME[n],
     ) or "BASIN"
     view = daily if scope == "BASIN" else daily.filter(pl.col("node_id") == scope)
@@ -159,12 +156,11 @@ def render(result: OptimizationResult, params: ScenarioParams, hydro: pl.DataFra
                     pattern=dict(shape="/", fgcolor=CRITICAL, size=6, solidity=0.35)),
         hovertemplate="%{y:.3f} Mm³<extra>" + t("use_deficit") + "</extra>",
     ))
-    base_layout(fig, 400, title=t("ops_alloc_title"), barmode="stack", bargap=0.18,
-                hovermode="x unified", legend_traceorder="normal")
-    show(fig)
+    base_layout(fig, 340, barmode="stack", bargap=0.18, hovermode="x unified", legend_traceorder="normal")
+    show(fig, alloc)
 
-    st.markdown(f"##### {t('ops_traj')}")
-    for col, r in zip(st.columns(3, gap="medium"), RESERVOIR_IDS):
+    traj = panel("ops_traj", t("ops_traj"))
+    for col, r in zip(traj.columns(3, gap="medium"), RESERVOIR_IDS):
         d = daily.filter(pl.col("node_id") == r).sort("date")
         node = NODES_BY_ID[r]
         x = [fc_dates.min() - (d["date"][1] - d["date"][0])] + d["date"].to_list()
@@ -179,8 +175,9 @@ def render(result: OptimizationResult, params: ScenarioParams, hydro: pl.DataFra
         tr.add_trace(go.Scatter(x=x, y=y, mode="lines", line=dict(width=2, color=BLUE),
                                 fill="tozeroy", fillcolor=rgba(BLUE, 0.15),
                                 hovertemplate="%{y:,.1f} Mm³<extra></extra>", showlegend=False))
-        base_layout(tr, 260, title=f"{SHORT_NAME[r]} · {node.capacity_mm3:,.0f} Mm³ {t('cap')}",
-                    hovermode="x unified")
+        col.markdown(f'<p class="group-title">{SHORT_NAME[r]} <span class="note">{node.capacity_mm3:,.0f} Mm³ '
+                     f'{t("cap")}</span></p>', unsafe_allow_html=True)
+        base_layout(tr, 220, hovermode="x unified")
         tr.update_yaxes(range=[0, max(max(y), buf) * 1.15], title=dict(text="Mm³", font=dict(size=11)))
         show(tr, col)
 

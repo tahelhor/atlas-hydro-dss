@@ -2,9 +2,9 @@
 
 Run:  uv run streamlit run src/app/dashboard.py
 
-The page opens on the river's long profile with live dam levels, then five tabs: water crisis
-(problems, causes, solutions), solutions simulator (12-month LP, 3D story), 30-day operations
-(reservoir LP), river forecast, data and sources.
+An app bar (name, five tabs, language) and one page per tab: water crisis (opens on the river's
+long profile with live dam levels, then problems, causes, solutions), solutions simulator (12-month
+LP, 3D story), 30-day operations (reservoir LP), river forecast, data and sources.
 """
 
 from __future__ import annotations
@@ -22,9 +22,9 @@ from src import bootstrap, warehouse  # noqa: E402
 from src.app import i18n  # noqa: E402
 from src.app.i18n import t  # noqa: E402
 from src.app.river_profile import profile_svg  # noqa: E402
-from src.app.ui import GOOD, WARNING, inject_css, kpi  # noqa: E402
+from src.app.ui import facts, inject_css, page_head  # noqa: E402
 from src.app.views import crisis, hydrology, operations, qa, simulator  # noqa: E402
-from src.config import DB_PATH, RESERVOIR_IDS, RESERVOIRS  # noqa: E402
+from src.config import DB_PATH, RESERVOIRS  # noqa: E402
 from src.models.regional_planner import available_years  # noqa: E402
 from src.models.water_optimizer import OptimizationResult, ScenarioParams, optimize  # noqa: E402
 from src.region.diagnostics import (  # noqa: E402
@@ -77,16 +77,15 @@ def load_kb() -> tuple[KnowledgeBase | None, str | None]:
         return None, f"{type(exc).__name__}: {exc}"[:300]
 
 
-# =========================================================================== masthead
-masthead = st.container()
-with masthead:
-    title_col, lang_col = st.columns([5, 1])
-    with lang_col:
-        st.segmented_control("Language / Langue", list(i18n.LANGS), default="en", key="lang",
-                             format_func=i18n.LANGS.get, label_visibility="collapsed")
-    if st.session_state.get("lang") is None:  # segmented control can be cleared
-        st.session_state["lang"] = "en"
-    headline = st.container()
+# =========================================================================== app bar
+with st.container(key="appbar"):
+    brand = st.empty()  # filled once the language is known
+with st.container(key="langbar"):
+    st.segmented_control("Language / Langue", list(i18n.LANGS), default="en", key="lang",
+                         format_func=i18n.LANGS.get, label_visibility="collapsed")
+if st.session_state.get("lang") is None:  # segmented control can be cleared
+    st.session_state["lang"] = "en"
+brand.markdown(f'<p class="brand"><b>Atlas Hydro-DSS</b><span>{t("app_name")}</span></p>', unsafe_allow_html=True)
 
 
 @st.cache_resource(ttl=3600, show_spinner=False)
@@ -112,56 +111,54 @@ data = load_data(data_key)
 hydro: pl.DataFrame = data["hydro"]
 kb, kb_error = load_kb()
 
-tab_crisis, tab_sim, tab_ops, tab_hydro, tab_qa = st.tabs(
+tab_crisis, tab_sim, tab_ops, tab_hydro, tab_qa = st.container(key="nav").tabs(
     [t("tab_crisis"), t("tab_sim"), t("tab_ops"), t("tab_hydro"), t("tab_qa")])
 
-# The 30-day sliders sit in their own tab but also drive the header, so they are read first.
-with tab_ops:
-    params = operations.controls()
-result = run_ops(hydro, data_key, params)
+# =========================================================================== opening: river profile + live figures
+def opening() -> None:
+    """Live conditions: always the default 30-day plan, whatever is being tried in the operations tab."""
+    params = ScenarioParams()
+    result = run_ops(hydro, data_key, params)
+    fc_dates = hydro.filter(pl.col("is_forecast"))["date"]
+    s = result.summary
+    total_cap = sum(n.capacity_mm3 for n in RESERVOIRS)
+    levels = {}
+    for lake, node_id in LAKE_NODES.items():
+        d = result.daily.filter(pl.col("node_id") == node_id).sort("day")
+        levels[lake] = (100 * d["storage_start_mm3"][0] / d["capacity_mm3"][0], d["storage_pct"][-1])
+    labels = {lake: operations.SHORT_NAME[node_id] for lake, node_id in LAKE_NODES.items()}
+    delta = s["final_storage"] - s["initial_storage"]
 
-# =========================================================================== header: river profile + live figures
-fc_dates = hydro.filter(pl.col("is_forecast"))["date"]
-title_col.markdown(
-    f'<p class="mast-name">{t("app_name")}</p><h1 class="mast-title">{t("app_title")}</h1>'
-    f'<p class="mast-sub">{t("app_sub", date=f"{fc_dates.min():%d/%m/%Y}")}</p>', unsafe_allow_html=True)
-
-if not result.is_optimal:
-    headline.error(t("infeasible", s=result.solver_status))
-    st.stop()
-
-s = result.summary
-total_cap = sum(n.capacity_mm3 for n in RESERVOIRS)
-mean_et0 = hydro.filter(pl.col("is_forecast") & pl.col("node_id").is_in(RESERVOIR_IDS))["et0_fao_mm"].mean()
-levels = {}
-for lake, node_id in LAKE_NODES.items():
-    d = result.daily.filter(pl.col("node_id") == node_id).sort("day")
-    levels[lake] = (100 * d["storage_start_mm3"][0] / d["capacity_mm3"][0], d["storage_pct"][-1])
-labels = {lake: operations.SHORT_NAME[node_id] for lake, node_id in LAKE_NODES.items()}
-headline.markdown(
-    '<div class="profile">' + "".join(
+    page_head(t("app_title"), t("app_sub", date=f"{fc_dates.min():%d/%m/%Y}"), first=True)
+    st.markdown('<div class="profile">' + "".join(
         f'<div class="{cls}">{profile_svg(levels, labels, i18n.lang(), compact=cls == "narrow")}</div>'
         for cls in ("wide", "narrow")) + "</div>", unsafe_allow_html=True)
+    facts([
+        (t("kpi_storage"), f"{s['initial_storage']:,.0f} Mm³",
+         t("kpi_storage_sub", pct=100 * s["initial_storage"] / total_cap, cap=total_cap)),
+        (t("kpi_day30"), f"{s['final_storage']:,.0f} Mm³", f"{'▲' if delta >= 0 else '▼'} {abs(delta):,.1f} Mm³"),
+        (t("kpi_inflow"), f"{s['local_inflow']:,.1f} Mm³", t("kpi_inflow_sub", evap=s["evaporation"])),
+    ])
 
-k = headline.container(key="headline_facts").columns(5)
-kpi(k[0], t("kpi_storage"), f"{s['initial_storage']:,.0f} Mm³",
-    t("kpi_storage_sub", pct=100 * s["initial_storage"] / total_cap, cap=total_cap))
-delta = s["final_storage"] - s["initial_storage"]
-kpi(k[1], t("kpi_day30"), f"{s['final_storage']:,.0f} Mm³",
-    f"{'▲' if delta >= 0 else '▼'} {abs(delta):,.1f} Mm³, {100 * s['final_storage'] / total_cap:.1f}%")
-kpi(k[2], t("kpi_inflow"), f"{s['local_inflow']:,.1f} Mm³",
-    t("kpi_inflow_sub", fc=params.inflow_forecast, shock=params.inflow_shock_pct))
-kpi(k[3], t("kpi_et0"), f"{mean_et0:.2f} mm/{'j' if i18n.lang() == 'fr' else 'day'}",
-    t("kpi_et0_sub", evap=s["evaporation"]))
-color = GOOD if result.status == "Optimal" else WARNING
-kpi(k[4], t("kpi_status"), f'<span style="color:{color}">{t("status_" + result.status)}</span>',
-    t("kpi_status_sub", unmet=s["unmet"], share=s["unmet_share_pct"]))
+
+@st.fragment
+def operations_fragment() -> None:
+    """The 30-day plan reruns on its own when one of its controls moves."""
+    params = operations.controls()
+    result = run_ops(hydro, data_key, params)
+    if not result.is_optimal:
+        st.error(t("infeasible", s=result.solver_status))
+        return
+    operations.render(result, params, hydro)
+
 
 has_history = data["climate"] is not None and data["discharge"] is not None
 history_msg = ("Run `uv run python -m src.ingestion.fetch_climate_history` to load the 1991-today "
                "climate & river archive.")
 
 with tab_crisis:
+    with st.container(key="opening"):
+        opening()
     if kb is None:
         st.error(f"Knowledge base invalid: {kb_error}")
     elif not has_history:
@@ -177,7 +174,7 @@ with tab_sim:
         simulator_fragment(data["discharge"], data["climate"], years, data_key)
 
 with tab_ops:
-    operations.render(result, params, hydro)
+    operations_fragment()
 
 with tab_hydro:
     hydrology.render(hydro)

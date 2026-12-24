@@ -863,12 +863,13 @@ async function createApp(root, firstData) {
   const monthInput = $('.month');
   function fillStaticCopy(d) {
     const c = d.copy;
-    $('.attribution').textContent = TERRAIN.attribution.replace(' (Mapzen / AWS; SRTM and others)', ' · Mapzen / AWS');
+    root.setAttribute('aria-roledescription', c.year === 'Année' ? 'Récit interactif en 3D' : 'Interactive 3D story');
+    $('.attribution').textContent = TERRAIN.attribution.replaceAll(' · ', ', ');
     monthInput.setAttribute('aria-label', c.month);
     $('.l-service').textContent = c.legend_service;
     $('.l-dam').textContent = c.legend_dam;
     $('.l-flow').textContent = c.legend_flow;
-    $('.l-schematic').textContent = c.legend_schematic;
+    $('.l-schematic').textContent = c.legend_schematic.replaceAll(' · ', '. ');
     $('.prev').setAttribute('aria-label', c.prev); $('.prev').title = c.prev;
     $('.next').setAttribute('aria-label', c.next); $('.next').title = c.next;
     const [b, a] = root.querySelectorAll('.seg button');
@@ -887,7 +888,7 @@ async function createApp(root, firstData) {
       $('.kicker').textContent = S.data.copy.chapter.replace('{i}', S.chapter + 1).replace('{n}', S.data.chapters.length);
       $('.title').textContent = ch.title;
       $('.text').textContent = ch.text;
-      $('.stats').innerHTML = ch.stats.map((s) => `<div class="stat ${esc(s.tone)}"><b>${esc(s.value)}</b><span>${esc(s.label)}</span></div>`).join('');
+      $('.stats').innerHTML = ch.stats.map((s) => `<div class="stat ${esc(s.tone)}"><b>${esc(String(s.value).replace(/^(.+) → \1$/, '$1'))}</b><span>${esc(s.label)}</span></div>`).join('');
       narr.classList.remove('swap');
     };
     if (!animated || REDUCED) { write(); return; }
@@ -916,7 +917,7 @@ async function createApp(root, firstData) {
     btn.textContent = S.playing ? 'Ⅱ' : last ? '↺' : '▷';
     const lab = S.playing ? S.data.copy.pause : last ? S.data.copy.replay : S.data.copy.play;
     btn.title = lab; btn.setAttribute('aria-label', lab);
-    $('.hint').textContent = S.playing ? '' : S.data.copy.drag;
+    $('.hint').textContent = S.playing ? '' : S.data.copy.drag.replaceAll(' · ', ', ');
   }
   function updateMonthUI() {
     monthInput.value = String(S.month);
@@ -944,10 +945,10 @@ async function createApp(root, firstData) {
     const i = ((S.leverIdx % L.length) + L.length) % L.length;
     const l = L[i];
     if (chapterId() === 'plan') displayAssets(l.key);
-    showCard(`<div class="c-eyebrow">${esc(l.title)} · ${esc(l.valueLabel)}</div>
-      <div class="c-title">${esc(l.component)}</div><div class="c-where">${esc(l.location)}</div>
+    showCard(`<div class="c-eyebrow">${esc(l.title)}, ${esc(l.valueLabel)}</div>
+      <div class="c-title">${esc(l.component)}</div><div class="c-where">${esc(l.location.replaceAll(' · ', ', '))}</div>
       <p class="c-build">${esc(l.build)}</p>
-      <div class="c-impact"><span>${esc(l.metric)} · ${esc(c.before)}</span><b>${esc(l.before)}</b>
+      <div class="c-impact"><span>${esc(l.metric)}, ${esc(c.before)}</span><b>${esc(l.before)}</b>
         <span>${esc(c.own_effect)}</span><b class="${l.improves ? 'good' : ''}">${esc(l.own)}</b>
         <span>${esc(c.package)}</span><b>${esc(l.package)}</b></div>
       <div class="c-progress">${L.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('')}</div>`);
@@ -966,7 +967,7 @@ async function createApp(root, firstData) {
     const k = (v) => `${Math.round(v / 1000)}k`;
     S.card = id;
     showCard(`<div class="c-eyebrow">${esc(p.capital)}</div><div class="c-title">${esc(p.name)}</div>
-      <div class="c-where">${Number(p.population).toLocaleString()} ${esc(c.residents)} · ${p.localShare}% ${esc(c.local_sources)}</div>
+      <div class="c-where">${Number(p.population).toLocaleString()} ${esc(c.residents)}, ${p.localShare}% ${esc(c.local_sources)}</div>
       <div class="c-impact">${row(c.hours, p.before.annual, p.after.annual)}${row(c.worst, p.before.worst, p.after.worst, { unit: ' h' })}
       ${row(c.breakdowns, p.before.breakdown, p.after.breakdown, { higher: false })}${row(c.no_tap, p.before.noTap, p.after.noTap, { higher: false, fmt: k })}</div>`);
   }
@@ -984,13 +985,16 @@ async function createApp(root, firstData) {
       basin: [23, 29], drought: [15, 46], who: [20, 35], flows: [12, 44],
       plan: [18, 36], change: [14, 39], explore: [12, 42],
     };
-    const [az, el] = angles[id].map(THREE.MathUtils.degToRad);
+    // Match the projected slab to the stage before fitting the frustum.
+    const [bearing, elevation] = angles[id];
+    const az = THREE.MathUtils.degToRad(bearing);
+    const el = THREE.MathUtils.degToRad(clamp(elevation + (1.65 - camera.aspect) * 22, 26, 60));
     const dir = new THREE.Vector3(-Math.sin(az)*Math.cos(el), Math.cos(az)*Math.cos(el), Math.sin(el));
     const right = new THREE.Vector3().crossVectors(camera.up, dir).normalize();
     const up = new THREE.Vector3().crossVectors(dir, right);
     // Fit opposite frustum planes independently, including perspective at the near corners.
-    const ty = Math.tan(THREE.MathUtils.degToRad(camera.fov/2)) * 0.93;
-    const tx = ty * camera.aspect * (width <= 520 ? 1.03 : 0.99);
+    const ty = Math.tan(THREE.MathUtils.degToRad(camera.fov/2)) * 0.96;
+    const tx = ty * camera.aspect * 0.99;
     let l = 0, r = 0, b = 0, t = 0;
     const v = new THREE.Vector3();
     function include(x, y, z) {
@@ -1005,6 +1009,8 @@ async function createApp(root, firstData) {
     for (let j = 0; j < rows; j += 3) for (let i = 0; i < cols; i += 3) {
       include((i/(cols-1)-0.5)*P.w, (0.5-j/(rows-1))*P.h, heights[j*cols+i]);
     }
+    // leave room above the dam gauges for their names
+    for (const o of dams.values()) { o.lbl.updateWorldMatrix(true, false); v.setFromMatrixPosition(o.lbl.matrixWorld); include(v.x, v.y, v.z + 16); }
     const target = right.multiplyScalar((r-l)*tx/2).addScaledVector(up, (t-b)*ty/2);
     let dist = Math.max(l+r, b+t)/2;
     // Put the orbit pivot on the terrain without changing the fitted camera position.
@@ -1183,7 +1189,7 @@ async function createApp(root, firstData) {
     const view = viewFor(chapterId()) === 'neutral' ? 'before' : viewFor(chapterId());
     if (u.kind === 'province') {
       const p = provs.get(u.id).p;
-      return `${p.name} · ${p.capital}\n${c.before}: ${p.before.annual.toFixed(1)} ${c.hours}\n${c.after}: ${p.after.annual.toFixed(1)} ${c.hours}`;
+      return `${p.name}, ${p.capital}\n${c.before}: ${p.before.annual.toFixed(1)} ${c.hours}\n${c.after}: ${p.after.annual.toFixed(1)} ${c.hours}`;
     }
     if (u.kind === 'dam') {
       const o = dams.get(u.id);

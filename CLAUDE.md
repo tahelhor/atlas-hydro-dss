@@ -22,9 +22,10 @@ src/ingestion/validator.py            pydantic payload contracts + HydroDailyRec
 src/ingestion/fetch_hydro_climate.py  async httpx fetch (retry/backoff) -> polars transforms -> DuckDB upsert
 src/warehouse.py                      read-only DuckDB access layer (returns polars)
 src/models/water_optimizer.py         ScenarioParams -> build_inputs -> solve (PuLP + HiGHS)
-src/app/dashboard.py                  Streamlit UI: river profile header + 5 tabs; .streamlit/config.toml holds the theme
-src/app/ui.py                         design tokens, page CSS, chart chrome, HTML helpers (kpi, section, card, callout)
-src/app/river_profile.py              header image: SVG long profile of the river with live dam levels (wide + narrow)
+src/app/dashboard.py                  Streamlit UI: app bar + 5 tabs, river profile opening on the first; .streamlit/config.toml holds the theme
+src/app/ui.py                         design tokens, page CSS, chart chrome, page blocks (page_head, panel, facts, rows, section, callout)
+src/app/region_map.py                 drawn maps (province shapes + rivers, no tiles) for the crisis and operations tabs
+src/app/river_profile.py              opening image: SVG long profile of the river with live dam levels (wide + narrow)
 src/region/build_terrain.py           run by hand: bakes relief, rivers, lakes -> data/reference/bmk_terrain.json
 src/region/relief.py                  reads that file (relief(), lake_sites())
 tests/                                conftest (synthetic payloads, httpx.MockTransport), pipeline QA,
@@ -79,9 +80,14 @@ tests/                                conftest (synthetic payloads, httpx.MockTr
   views import them, no hex codes in views. `rgba(token, alpha)` for translucent fills.
 - Type: Schibsted Grotesk everywhere; Newsreader italic only for names of water (rivers, lakes, dams).
   Don't enable `tabular-nums`: this font then spaces commas and periods like digits ("2 , 676").
-- Lists are ruled entries, not cards. No emoji in the interface: `simulator._bi` strips those in the config labels.
+- Layout: each tab has one `page_head`, then white `panel(key, title, note)` boxes on the pale ground, nothing else as a
+  container. Neighbouring panels use `stretch=True`. Figures go in `facts()`, findings in `rows()` (title visible, evidence
+  opens). Chart titles are panel titles, never Plotly titles. The river opening is the only unboxed white band.
+- The Streamlit theme background is white (widgets, tables); the pale page ground is painted by CSS on `.stApp`.
+- No emoji in the interface: `simulator._bi` strips those in the config labels.
 - The tap-water hours ramp is defined twice and must match: `HOURS_SCALE` (ui.py) and `STOPS` (story.js).
-- The 30-day sliders are in the operations tab but drive the header too, so `operations.controls()` runs before it.
+- The first tab shows live conditions (default `ScenarioParams`), never the operations what-if; the operations tab is its own fragment.
+- One detailed simulator view at a time (`sim_detail`): only the selected charts are built.
 - Editing `ui.py` needs a server restart to show (imported modules are cached).
 
 ## Dashboard performance & the 3D basin story

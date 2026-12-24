@@ -7,13 +7,16 @@ import polars as pl
 import streamlit as st
 
 from src.app.i18n import t
-from src.app.ui import BLUE, MUTED, TEXT_2, USE_COLORS, base_layout, rgba, show
+from src.app.ui import BLUE, MUTED, TEXT_2, USE_COLORS, base_layout, page_head, panel, rgba, show
 from src.config import NODES, NODES_BY_ID
 
 
 def render(hydro: pl.DataFrame) -> None:
-    node_id = st.selectbox(t("node"), [n.node_id for n in NODES], index=3,
-                           format_func=lambda n: NODES_BY_ID[n].name)
+    c_head, c_node = st.columns([3, 1], vertical_alignment="bottom")
+    with c_head:
+        page_head(t("h_page"), t("h_lead"))
+    node_id = c_node.selectbox(t("node"), [n.node_id for n in NODES], index=3,
+                               format_func=lambda n: NODES_BY_ID[n].name)
     h = hydro.filter(pl.col("node_id") == node_id).sort("date")
     hist, fc = h.filter(~pl.col("is_forecast")), h.filter(pl.col("is_forecast"))
     fc_line = pl.concat([hist.tail(1), fc]) if hist.height else fc  # continuous line
@@ -38,10 +41,10 @@ def render(hydro: pl.DataFrame) -> None:
     fig.add_vline(x=today, line=dict(color=MUTED, width=1))
     fig.add_annotation(x=today, y=1, yref="paper", text=t("h_forecast"), showarrow=False,
                        xanchor="left", font=dict(color=MUTED, size=11))
-    base_layout(fig, 420, title=t("h_title", name=NODES_BY_ID[node_id].name), hovermode="x unified")
-    show(fig)
+    base_layout(fig, 380, hovermode="x unified")
+    show(fig, panel("h_flow", t("h_title", name=NODES_BY_ID[node_id].name)))
 
-    c1, c2 = st.columns(2, gap="large")
+    c1, c2 = st.columns(2, gap="small")
     met = go.Figure()
     met.add_trace(go.Bar(x=h["date"].to_list(), y=h["precipitation_mm"].to_list(), name=t("precip"),
                          marker=dict(color=BLUE, cornerradius=2),
@@ -50,14 +53,14 @@ def render(hydro: pl.DataFrame) -> None:
                              mode="lines", line=dict(width=2, color=USE_COLORS["irrigation"]),
                              hovertemplate="%{y:.2f} mm<extra></extra>"))
     met.add_vline(x=today, line=dict(color=MUTED, width=1))
-    base_layout(met, 300, title=t("h_drivers"), hovermode="x unified", bargap=0.25)
-    show(met, c1)
+    base_layout(met, 270, hovermode="x unified", bargap=0.25)
+    show(met, panel("h_drivers", t("h_drivers"), container=c1, stretch=True))
 
     sm = go.Figure()
     sm.add_trace(go.Scatter(x=h["date"].to_list(), y=h["soil_moisture_deep_m3m3"].to_list(),
                             mode="lines", line=dict(width=2, color=USE_COLORS["ecological"]),
                             name=t("h_soil_series"), hovertemplate="%{y:.3f} m³/m³<extra></extra>"))
     sm.add_vline(x=today, line=dict(color=MUTED, width=1))
-    base_layout(sm, 300, title=t("h_soil"), hovermode="x unified", showlegend=False)
-    show(sm, c2)
+    base_layout(sm, 270, hovermode="x unified", showlegend=False)
+    show(sm, panel("h_soil", t("h_soil"), container=c2, stretch=True))
     st.caption(t("h_caption"))

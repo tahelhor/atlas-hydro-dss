@@ -13,8 +13,7 @@ LANGS = {"en": "English", "fr": "Français"}
 
 STRINGS: dict[str, tuple[str, str]] = {
     # ---- app chrome
-    "app_name": ("Atlas Hydro-DSS, the Oum Er-Rbia basin in Morocco",
-                 "Atlas Hydro-DSS, le bassin de l'Oum Er-Rbia au Maroc"),
+    "app_name": ("Water in the Oum Er-Rbia basin, Morocco", "L'eau du bassin de l'Oum Er-Rbia, Maroc"),
     "app_title": ("Why taps run dry in Béni Mellal⁠–⁠Khénifra, and what would fix it",
                   "Pourquoi les robinets se tarissent à Béni Mellal⁠–⁠Khénifra, et comment y remédier"),
     "app_sub": ("Live river and weather data, 35 years of climate records and two water-allocation models, "
@@ -40,9 +39,27 @@ STRINGS: dict[str, tuple[str, str]] = {
     # ---- live KPI ribbon
     "kpi_storage": ("Basin storage now", "Réserves du bassin"),
     "kpi_storage_sub": ("{pct:.1f}% of {cap:,.0f} Mm³ capacity", "{pct:.1f}% de {cap:,.0f} Mm³"),
-    "kpi_day30": ("Projected storage · day 30", "Réserves prévues · J+30"),
+    "ops_change": ("Storage after 30 days", "Réserves après 30 jours"),
+    "ops_unmet": ("Water that cannot be delivered", "Eau qui ne peut être livrée"),
+    "ops_unmet_sub": ("{share:.1f}% of all demand", "{share:.1f} % de la demande"),
+    "ops_inflow_sub": ("{fc} forecast, shock {shock:+.0f}%", "prévision {fc}, choc {shock:+.0f} %"),
+    "ops_vs_start": ("{d:+,.1f} Mm³ vs today", "{d:+,.1f} Mm³ vs aujourd'hui"),
+    "kpi_status_note": ("every demand met", "toutes les demandes servies"),
+    "kpi_status_short": ("some demand is not met", "une partie de la demande n'est pas servie"),
+    "ops_map": ("Dams and rivers", "Barrages et rivières"),
+    "h_page": ("How much water is coming down the river", "Combien d'eau arrive par le fleuve"),
+    "h_lead": ("Three months of river flow and the 30-day GloFAS forecast at each measuring point.",
+               "Trois mois de débit et la prévision GloFAS à 30 jours, à chaque point de mesure."),
+    "qa_page": ("Where the numbers come from", "D'où viennent les chiffres"),
+    "qa_lead": ("Every claim on this site cites a dated source. Live data is checked before it is used.",
+                "Chaque affirmation du site cite une source datée. Les données en direct sont contrôlées avant usage."),
+    "qa_bib": ("Sources", "Sources"),
+    "qa_search": ("Search titles and publishers", "Chercher un titre ou un éditeur"),
+    "qa_found": ("{n} of {total} sources", "{n} sources sur {total}"),
+    "qa_tech": ("Technical details: runs, tables and checks", "Détails techniques : exécutions, tables et contrôles"),
+    "kpi_day30": ("Projected storage, day 30", "Réserves prévues, J+30"),
     "kpi_inflow": ("30-day expected inflow", "Apports attendus 30 j"),
-    "kpi_inflow_sub": ("{fc} forecast · shock {shock:+.0f}%", "prévision {fc} · choc {shock:+.0f}%"),
+    "kpi_inflow_sub": ("{evap:,.1f} Mm³ will evaporate", "{evap:,.1f} Mm³ vont s'évaporer"),
     "kpi_et0": ("Mean FAO ET0", "ET0 FAO moyenne"),
     "kpi_et0_sub": ("evaporation loss {evap:,.1f} Mm³ / 30 d", "pertes par évaporation {evap:,.1f} Mm³ / 30 j"),
     "kpi_status": ("Optimisation status", "Statut de l'optimisation"),
@@ -53,9 +70,9 @@ STRINGS: dict[str, tuple[str, str]] = {
     # ---- sidebar
     "sb_title": ("Set the next 30 days", "Réglez les 30 prochains jours"),
     "sb_caption": ("Change the inflow, the irrigation demand or the safety reserve. The model "
-                   "recalculates the best way to share the water, here and at the top of the page.",
+                   "recalculates the best way to share the water.",
                    "Modifiez les apports, la demande d'irrigation ou la réserve de sécurité. Le "
-                   "modèle recalcule le meilleur partage de l'eau, ici et en haut de la page."),
+                   "modèle recalcule le meilleur partage de l'eau."),
     "sb_forecast": ("GloFAS ensemble forecast", "Prévision d'ensemble GloFAS"),
     "fc_p25": ("p25 · pessimistic", "p25 · pessimiste"),
     "fc_mean": ("mean · central", "moyenne · centrale"),
@@ -91,10 +108,10 @@ STRINGS: dict[str, tuple[str, str]] = {
     "irrigation": ("Irrigation", "Irrigation"),
     "ecological": ("Ecological", "Écologique"),
     # ---- operations tab
-    "ops_map_caption": ("Marker size ∝ normal capacity · colour = storage % at start of horizon. "
-                        "River courses from OpenStreetMap.",
-                        "Taille ∝ capacité normale · couleur = taux de remplissage au départ. "
-                        "Tracés des cours d'eau : OpenStreetMap."),
+    "ops_map_caption": ("Circle size shows each dam's capacity, the figure how full it is today. "
+                        "River courses: OpenStreetMap.",
+                        "La taille du cercle indique la capacité, le chiffre le remplissage actuel. "
+                        "Cours d'eau : OpenStreetMap."),
     "storage_pct": ("Storage %", "Remplissage %"),
     "ops_status": ("Reservoir status", "État des barrages"),
     "col_reservoir": ("Reservoir", "Barrage"),
@@ -117,12 +134,12 @@ STRINGS: dict[str, tuple[str, str]] = {
     "ops_table": ("Allocation table & model assumptions", "Tableau d'allocation & hypothèses"),
     "hover_of": ("of", "sur"),
     # ---- hydro tab
-    "node": ("Node", "Nœud"),
+    "node": ("Measuring point", "Point de mesure"),
     "h_band": ("GloFAS p25–p75 ensemble", "Ensemble GloFAS p25–p75"),
     "h_hist": ("Observed / reanalysis (92 d)", "Observé / réanalyse (92 j)"),
     "h_fc": ("Forecast ensemble mean (30 d)", "Moyenne d'ensemble prévue (30 j)"),
     "h_forecast": ("forecast →", "prévision →"),
-    "h_title": ("River discharge · {name} (m³/s)", "Débit du fleuve · {name} (m³/s)"),
+    "h_title": ("River flow at {name} (m³/s)", "Débit à {name} (m³/s)"),
     "h_drivers": ("Water balance drivers (mm/day)", "Moteurs du bilan hydrique (mm/jour)"),
     "precip": ("Precipitation", "Précipitations"),
     "h_soil": ("Deep root-zone soil moisture (m³/m³)", "Humidité du sol profonde (m³/m³)"),
@@ -136,7 +153,7 @@ STRINGS: dict[str, tuple[str, str]] = {
     "qa_fresh": ("Data freshness", "Fraîcheur des données"),
     "qa_fresh_v": ("{h:.1f} h ago", "il y a {h:.1f} h"),
     "qa_fresh_ok": ("fresh (< 24 h)", "à jour (< 24 h)"),
-    "qa_fresh_bad": ("stale - refresh below", "ancienne - actualiser ci-dessous"),
+    "qa_fresh_bad": ("stale, refresh it", "ancienne, à actualiser"),
     "qa_pass": ("Pydantic pass rate", "Taux de validation Pydantic"),
     "qa_rows": ("{ok} / {n} rows", "{ok} / {n} lignes"),
     "qa_quarantine": ("Rows quarantined", "Lignes en quarantaine"),
