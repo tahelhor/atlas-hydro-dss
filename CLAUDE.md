@@ -30,10 +30,13 @@ src/region/build_terrain.py           run by hand: bakes relief, rivers, lakes -
 src/region/relief.py                  reads that file (relief(), lake_sites())
 tests/                                conftest (synthetic payloads, httpx.MockTransport), pipeline QA,
                                       optimizer math, live warehouse checks, AppTest dashboard smoke tests
+web/                                  static version for Cloudflare, no server (see web/README.md)
 ```
 
 ## Rules
 
+- `web/` holds JavaScript versions of both models, the live-data checks and the story texts: change Python and
+  JavaScript together, then run `uv run python web/export_data.py --golden` and `npm test` in `web/`.
 - **polars + duckdb only**; no pandas. Plotly gets plain lists (`.to_list()`).
 - Every external payload passes `GloFASPayload` / `WeatherPayload`; every row passes
   `HydroDailyRecord` before insert. Failing rows go to `qa_rejections`, never silently dropped.

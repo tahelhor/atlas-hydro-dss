@@ -1,0 +1,19 @@
+{
+  "name": "atlas-hydro-dss-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/",
+    "deploy": "node build.mjs && wrangler deploy"
+  },
+  "devDependencies": {
+    "@fontsource-variable/newsreader": "^5.3.1",
+    "@fontsource-variable/schibsted-grotesk": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "highs": "^1.16.1",
+    "plotly.js": "^4.4.0",
+    "three": "^0.180.0",
+    "wrangler": "^4.177.0"
+  }
+}
