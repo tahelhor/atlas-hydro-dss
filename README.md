@@ -3,7 +3,7 @@
 **A decision-support system that explains why taps run dry in the Oum Er-Rbia basin, who is affected, and what each solution would change.**
 It takes live satellite and reanalysis data, checks every record, and runs two optimisation models. Everything is shown in a bilingual (EN/FR) dashboard, including an animated 3D story of the basin.
 
-[![Live demo](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://atlas-water.streamlit.app/)
+[![Live demo](https://img.shields.io/badge/live%20demo-Cloudflare-F38020?logo=cloudflare&logoColor=white)](https://atlas-water.pages.dev)
 ![Python](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-1.66-FF4B4B?logo=streamlit&logoColor=white)
 ![PuLP / HiGHS](https://img.shields.io/badge/optimisation-PuLP%20%2B%20HiGHS-2a78d6)
@@ -14,7 +14,7 @@ It takes live satellite and reanalysis data, checks every record, and runs two o
 
 ![The basin story: the 2022 drought replayed month by month](docs/screenshots/06_story_drought_year.png)
 
-> 🌐 **Live app:** **[atlas-water.streamlit.app](https://atlas-water.streamlit.app/)**. It is free-hosted, so after a quiet period the first visit can take a minute or two while it wakes up.
+> 🌐 **Live app:** **[atlas-water.pages.dev](https://atlas-water.pages.dev)**. It is a static site: both models run in your browser, so it is always awake. How it is built: [web/README.md](web/README.md). The [Streamlit version](https://atlas-water.streamlit.app/) is still online, but can take a minute or two to wake up.
 >
 > 📄 **Full analysis:** [docs/REPORT.md](docs/REPORT.md). It covers the diagnosis, the scenario results, the effect of each solution, and recommendations.
 
@@ -115,7 +115,11 @@ uv run streamlit run src/app/dashboard.py               # http://localhost:8501
 
 No API key is needed. The 3D story loads Three.js from jsDelivr, so it needs an internet connection; the charts work offline.
 
-### Deploy for free (Streamlit Community Cloud)
+### Deploy the web version (Cloudflare)
+
+See [web/README.md](web/README.md): export from Python, test, then `npm run deploy`.
+
+### Deploy the Streamlit version (Community Cloud)
 
 The repository ships without the database. On first start the app downloads the live window and the 35-year climate archive by itself (`src/bootstrap.py`, about a minute), then refreshes stale data automatically.
 

@@ -5,7 +5,7 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test test/",
-    "deploy": "node build.mjs && wrangler deploy"
+    "deploy": "node build.mjs && wrangler pages deploy --branch main"
   },
   "devDependencies": {
     "@fontsource-variable/newsreader": "^5.3.1",

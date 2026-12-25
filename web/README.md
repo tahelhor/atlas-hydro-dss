@@ -1,6 +1,6 @@
 # Web version (Cloudflare)
 
-The same five pages as the Streamlit app, as a static site.
+The same five pages as the Streamlit app, as a static site: <https://atlas-water.pages.dev>.
 There is no server to keep awake. Both water models run in the visitor's browser (HiGHS compiled to WebAssembly, in a
 web worker), which also downloads the live river and weather data from Open-Meteo and keeps it for 6 hours. If Open-Meteo
 can't be reached, the site shows the saved copy in `data/live.json` with a notice.
